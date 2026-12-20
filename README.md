@@ -1,0 +1,95 @@
+# payments-ledger
+
+Serviço de pagamentos com **ledger de partidas dobradas**, escrito em Java 21 e Spring Boot. Ele modela
+o núcleo de uma conta digital: contas, transferências internas e externas no estilo Pix, reservas de
+saldo com captura, estornos, webhooks e conciliação com o liquidante. O foco não é ter muitas
+funcionalidades, e sim acertar o que dá errado em sistemas de pagamento: gasto duplo, requisição
+repetida, falha no meio de uma transferência e divergência entre o que o sistema acha e o que o banco liquidou.
+
+> Status: em construção. Acompanhe pelo [quadro do projeto](https://github.com/users/PedroMAlex/projects/3).
+
+## O que ele faz
+
+- **Registra todo movimento em partidas dobradas.** Cada transação contábil fecha em zero e nunca é
+  alterada; um erro se corrige com um estorno.
+- **Não deixa gastar duas vezes.** Contas são travadas em ordem fixa antes da checagem de saldo, e testes
+  de concorrência provam que nenhum saldo fica negativo.
+- **Aceita retry sem cobrar duas vezes.** Toda operação que move dinheiro exige uma `Idempotency-Key`.
+- **Reserva e captura.** Um pagamento pode ser autorizado (hold), capturado total ou parcialmente, cancelado e devolvido.
+- **Envia transferências para fora** por um trilho de pagamento simulado, com `endToEndId` e estados `PENDING` → `SETTLED`/`FAILED`.
+- **Avisa o cliente por webhook** assinado com HMAC, entregue por um outbox transacional com retry.
+- **Concilia com o liquidante.** Importa o extrato do liquidante e aponta cada divergência com o ledger.
+
+## Como o desenho foi decidido
+
+As decisões estão escritas antes do código e o código segue elas:
+
+| Documento | Assunto |
+|---|---|
+| [Modelo de ameaças](docs/threat-model.md) | Ativos, atacantes, fronteiras e as ameaças T1–T9 |
+| [Glossário](GLOSSARY.md) | Os termos de contabilidade e pagamentos usados no código |
+| [ADR-0001](docs/adr/0001-double-entry-ledger.md) | Ledger de partidas dobradas com lançamentos imutáveis |
+| [ADR-0002](docs/adr/0002-money-representation.md) | Representação de dinheiro |
+| [ADR-0003](docs/adr/0003-concurrency-control.md) | Controle de concorrência no débito de contas |
+| [ADR-0004](docs/adr/0004-idempotency-and-transactional-outbox.md) | Idempotência e outbox transacional |
+| [ADR-0005](docs/adr/0005-clean-architecture-enforced-by-archunit.md) | Clean Architecture verificada pelo ArchUnit |
+
+A maior parte do código é escrita por agentes de IA, sempre por pull request revisado por um humano.
+As regras que eles seguem estão em [`AGENTS.md`](AGENTS.md), e as regras de arquitetura são testes
+que reprovam o build.
+
+## Stack
+
+Java 21 · Spring Boot · Maven · PostgreSQL · Flyway · ArchUnit · JUnit 5 · Testcontainers · GitHub Actions
+
+## Roadmap
+
+Cinco semanas, de 21/12/2026 a 24/01/2027. Cada semana é um milestone no GitHub e cada item vira um ou mais issues pequenos.
+
+### Semana 1 — Fundação e ledger (21/12 a 27/12)
+
+- Esqueleto do projeto: Spring Boot com Maven, pacotes da ADR-0005 com `package-info.java`.
+- As sete regras da ADR-0005 como testes ArchUnit.
+- `docker-compose` com PostgreSQL e Flyway para as migrações.
+- GitHub Actions rodando build e testes em todo PR.
+- Value object `Money` com aritmética exata (ADR-0002, T3).
+- Contas e ledger: transação contábil balanceada, tabelas append-only sem `UPDATE`/`DELETE` para a role da aplicação, saldo materializado (ADR-0001, T6, T7).
+
+### Semana 2 — Clientes e transferências internas (28/12 a 03/01)
+
+- Clientes autenticados por API key, guardada como SHA-256 e mostrada uma vez (T4).
+- Abertura de conta e consulta de saldo e extrato; conta alheia e inexistente devolvem o mesmo erro (T4).
+- Transferência interna com lock ordenado e checagem de saldo depois do lock (ADR-0003, T1).
+- `Idempotency-Key` obrigatória, com resposta gravada e recusa de corpo diferente (ADR-0004, T2).
+- Teste de concorrência: transferências paralelas sem saldo negativo e com soma global zero.
+
+### Semana 3 — Ciclo de vida do pagamento (04/01 a 10/01)
+
+- Autorização com hold, captura total ou parcial e cancelamento, como máquina de estados explícita.
+- Devolução total ou parcial de um pagamento capturado, como estorno no ledger.
+- Transferência externa estilo Pix pelo trilho simulado: `endToEndId`, conta `settlement`, `PENDING` → `SETTLED`/`FAILED`, com devolução do valor em caso de falha.
+- Tipos mascarados para documento e chave Pix (T9).
+
+### Semana 4 — Outbox, webhooks e auditoria (11/01 a 17/01)
+
+- Outbox transacional e publicador com `SKIP LOCKED` (ADR-0004, T6).
+- Webhooks assinados com HMAC-SHA256 e timestamp, retry com backoff exponencial e estado `FAILED` (T5).
+- Hash chain sobre as transações contábeis e endpoint de verificação (T7).
+- Teste que procura dados pessoais e segredos nos logs (T9).
+
+### Semana 5 — Conciliação e entrega (18/01 a 24/01)
+
+- Importação do extrato CSV do liquidante simulado e conciliação por `endToEndId` (T8).
+- Relatório de divergências: faltando no extrato, sobrando no extrato, valor diferente.
+- Verificações globais: soma do ledger = 0 e saldo materializado = soma dos lançamentos.
+- README final com guia de execução, diagramas e demonstração; release `v1.0.0` na `main`.
+
+### Fora do prazo
+
+Integração real com Pix/SPI/Banco Central, cartões e adquirência, múltiplas moedas e câmbio, tarifas
+e juros, antifraude, Kafka, Kubernetes, microsserviços e front-end. O trilho de pagamento fica atrás de
+uma porta (`PaymentRail`), então trocar o simulado por um real toca só um adapter.
+
+## Como rodar
+
+Chega na Semana 1, junto com o esqueleto.
