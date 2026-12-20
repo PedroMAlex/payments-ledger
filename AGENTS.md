@@ -57,6 +57,12 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
 - Ordem de locks: contas de cliente (ordem crescente de id) e depois a linha do pagamento. Nunca o inverso,
   e o job de expiração usa uma transação por pagamento.
 
+## Transferência externa (ADR-0008)
+
+- Nunca chame o trilho de pagamento dentro de uma transação SQL: reserve o comando, chame fora, registre o resultado.
+- Leia as respostas pela tabela da ADR-0008: timeout, "em processamento" e "`endToEndId` duplicado" **nunca** são recusa.
+- Reenvie só dentro da janela de reenvio, sempre para o destino gravado na criação.
+
 ## Dados pessoais
 
 - Nunca registre em log, imprima, serialize em erro nem inclua em exceções: documento (CPF/CNPJ),

@@ -35,6 +35,7 @@ As decisões estão escritas antes do código e o código segue elas:
 | [ADR-0005](docs/adr/0005-clean-architecture-enforced-by-archunit.md) | Clean Architecture verificada pelo ArchUnit |
 | [ADR-0006](docs/adr/0006-ledger-sealing-with-hmac-chain.md) | Selagem do ledger com cadeia de HMAC e âncora no log |
 | [ADR-0007](docs/adr/0007-payment-lifecycle.md) | Ciclo de vida do pagamento: hold, captura, cancelamento e devolução |
+| [ADR-0008](docs/adr/0008-external-transfer-and-timeout-rule.md) | Transferência externa e a regra do timeout |
 
 A maior parte do código é escrita por agentes de IA, sempre por pull request revisado por um humano.
 As regras que eles seguem estão em [`AGENTS.md`](AGENTS.md), e as regras de arquitetura são testes
