@@ -2,6 +2,7 @@
 
 - Status: aceita
 - Data: 2026-12
+- Histórico: 2026-12-20 — revisada com o questionamento da Fase 2 (Q3, Q4, Q9 em `docs/notas/questionamento-fase-2.md`): saldo materializado só para contas de cliente, `held_amount` e job de verificação.
 
 ## Contexto
 
@@ -23,10 +24,20 @@ de partidas dobradas: todo movimento sai de algum lugar e entra em outro, e o hi
 4. **Imutabilidade**: lançamentos nunca são alterados nem apagados. A role do banco usada pela aplicação
    não tem `UPDATE` nem `DELETE` nas tabelas do ledger. Um erro se corrige com uma transação de estorno
    que referencia a original.
-5. **Saldo**: a verdade é a soma dos lançamentos. Para não somar milhões de linhas a cada leitura,
-   o saldo é materializado em `account_balance`, atualizado **na mesma transação SQL** dos lançamentos.
-   Um job compara periodicamente o saldo materializado com a soma dos lançamentos.
-6. **Saldo disponível** = saldo contábil − holds ativos (ver `GLOSSARY.md`).
+5. **Saldo**: a verdade é a soma dos lançamentos.
+   - **Contas de cliente**: para não somar milhões de linhas a cada leitura, o saldo é materializado em
+     `account_balance`, atualizado **na mesma transação SQL** dos lançamentos.
+   - **Contas internas** (`settlement`, `fees`): não têm saldo materializado. O saldo delas é a soma dos
+     lançamentos, calculada sob demanda (com índice por conta). Assim elas não viram uma linha disputada
+     por toda transação do sistema (ver ADR-0003).
+   - **Verificação**: um job, a cada 15 minutos e sob demanda por um endpoint de administração, compara o
+     saldo materializado de cada conta de cliente com a soma dos seus lançamentos, e a soma global com zero.
+     Uma divergência é **incidente**: é registrada e gera alerta, e nunca é corrigida automaticamente,
+     porque corrigir esconderia o bug que a causou.
+6. **Saldo disponível** = saldo contábil − holds ativos (ver `GLOSSARY.md`). Hold não é lançamento, porque
+   nenhum dinheiro mudou de lugar. O total reservado fica na coluna `held_amount` de `account_balance`,
+   atualizada sob o mesmo lock dos lançamentos (ADR-0003). Assim o saldo disponível é
+   `ledger_balance − held_amount`, sem somar holds a cada leitura.
 
 ## Consequências
 
@@ -35,11 +46,14 @@ de partidas dobradas: todo movimento sai de algum lugar e entra em outro, e o hi
 - ✅ Auditoria e conciliação partem de dados que não mudam.
 - ⚠️ Mais linhas por operação (no mínimo duas por transferência) e mais tabelas que um `balance` simples.
 - ⚠️ O saldo materializado é uma cópia; se divergir da soma, a soma vence e a divergência é um incidente.
+- ⚠️ Ler o saldo de uma conta interna custa uma soma sobre os lançamentos dela. Aceito: é uma leitura
+  rara (verificação, conciliação), e o ganho é tirar essas contas do caminho de escrita.
 
 ## Alternativas consideradas
 
 - **Campo `balance` na conta, alterado direto** — rejeitada: sem histórico, sem como provar ou reconstruir um saldo.
 - **Event sourcing completo** — rejeitada nesta escala: o ledger já é um log de fatos imutáveis,
   sem a complexidade de projeções e replay de eventos.
-- **Calcular o saldo sempre pela soma, sem materializar** — rejeitada: a leitura fica mais cara
-  a cada lançamento e o lock de saldo (ADR-0003) precisa de uma linha para travar.
+- **Calcular o saldo sempre pela soma, sem materializar** — rejeitada para contas de cliente: a leitura
+  fica mais cara a cada lançamento e o lock de saldo (ADR-0003) precisa de uma linha para travar.
+  Adotada para contas internas, que não têm checagem de saldo nem lock (item 5).

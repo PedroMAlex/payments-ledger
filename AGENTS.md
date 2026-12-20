@@ -53,7 +53,7 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
 - Todo caso de uso tem testes unitários na camada domain/application, sem Spring.
 - Mudanças de persistência e de API têm testes de integração com **Testcontainers** (PostgreSQL).
 - Toda operação que move dinheiro tem um **teste de concorrência**: N requisições paralelas
-  sobre as mesmas contas, provando que nenhum saldo fica negativo e que a soma global do ledger continua zero.
+  sobre as mesmas contas, provando que nenhum saldo de conta de cliente fica negativo e que a soma global do ledger continua zero.
 - Comportamento relevante para a segurança precisa de um teste que prove também o caso de falha
   (ex.: a mesma `Idempotency-Key` com outro corpo deve ser recusada; um cliente que tenta debitar
   conta de outro deve receber o mesmo erro que "conta não encontrada").

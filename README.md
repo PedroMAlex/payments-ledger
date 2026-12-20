@@ -13,7 +13,7 @@ repetida, falha no meio de uma transferência e divergência entre o que o siste
 - **Registra todo movimento em partidas dobradas.** Cada transação contábil fecha em zero e nunca é
   alterada; um erro se corrige com um estorno.
 - **Não deixa gastar duas vezes.** Contas são travadas em ordem fixa antes da checagem de saldo, e testes
-  de concorrência provam que nenhum saldo fica negativo.
+  de concorrência provam que nenhum saldo de cliente fica negativo.
 - **Aceita retry sem cobrar duas vezes.** Toda operação que move dinheiro exige uma `Idempotency-Key`.
 - **Reserva e captura.** Um pagamento pode ser autorizado (hold), capturado total ou parcialmente, cancelado e devolvido.
 - **Envia transferências para fora** por um trilho de pagamento simulado, com `endToEndId` e estados `PENDING` → `SETTLED`/`FAILED`.
