@@ -92,4 +92,17 @@ uma porta (`PaymentRail`), então trocar o simulado por um real toca só um adap
 
 ## Como rodar
 
-Chega na Semana 1, junto com o esqueleto.
+Pré-requisitos: JDK 21 ou mais novo e Docker. O Maven vem pelo wrapper (`./mvnw`), não precisa instalar.
+
+```bash
+# Banco de desenvolvimento (PostgreSQL 16, só em 127.0.0.1)
+docker compose up -d
+
+# Compila e roda todos os testes, inclusive as regras de arquitetura
+./mvnw verify
+```
+
+As sete regras da ADR-0005 ficam em `src/test/java/.../architecture/`. Cada regra tem um fixture que a
+viola de propósito, e o teste exige que ela reprove: uma regra que não pega nada não passa.
+
+O serviço ainda não tem lógica de negócio. O que existe a cada semana está no [roadmap](#roadmap).
