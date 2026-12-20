@@ -2,6 +2,7 @@
 
 - Status: aceita
 - Data: 2026-12
+- Histórico: 2026-12-20 — revisada com o questionamento da Fase 2 (Q8 em `docs/notas/questionamento-fase-2.md`): limite por operação.
 
 ## Contexto
 
@@ -22,6 +23,11 @@ trafega na API, onde clientes em JavaScript também usam ponto flutuante.
    `{"amount": 1050, "currency": "BRL"}` = R$ 10,50.
 6. No banco, `BIGINT` para valores e `CHAR(3)` para moeda, com `CHECK (amount > 0)` nos lançamentos.
 7. `double`, `float` e wrappers são proibidos em `domain` e `application` (regra ArchUnit, ADR-0005).
+8. **Limite por operação**: nenhuma movimentação passa de um teto configurável, por padrão
+   **R$ 1.000.000,00** (100.000.000 centavos). Como a v1 só aceita BRL, o teto é um só; com mais moedas,
+   ele passaria a ser por moeda. Ele é validado na borda da API e no domínio, e um valor
+   acima responde `422`. O teto é regra de negócio e também mantém os valores muito abaixo de 2⁵³, o maior
+   inteiro que clientes JavaScript representam com exatidão.
 
 ## Consequências
 
