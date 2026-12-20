@@ -50,6 +50,12 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
   commitado. Nunca a registre em log nem a inclua em exceções.
 - A forma canônica de uma transação contábil, que entra no HMAC, é contrato: mudá-la invalida a cadeia inteira.
 
+## Transferência externa (ADR-0008)
+
+- Nunca chame o trilho de pagamento dentro de uma transação SQL: reserve o comando, chame fora, registre o resultado.
+- Leia as respostas pela tabela da ADR-0008: timeout, "em processamento" e "`endToEndId` duplicado" **nunca** são recusa.
+- Reenvie só dentro da janela de reenvio, sempre para o destino gravado na criação.
+
 ## Dados pessoais
 
 - Nunca registre em log, imprima, serialize em erro nem inclua em exceções: documento (CPF/CNPJ),
