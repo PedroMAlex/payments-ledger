@@ -33,6 +33,7 @@ As decisões estão escritas antes do código e o código segue elas:
 | [ADR-0003](docs/adr/0003-concurrency-control.md) | Controle de concorrência no débito de contas |
 | [ADR-0004](docs/adr/0004-idempotency-and-transactional-outbox.md) | Idempotência e outbox transacional |
 | [ADR-0005](docs/adr/0005-clean-architecture-enforced-by-archunit.md) | Clean Architecture verificada pelo ArchUnit |
+| [ADR-0006](docs/adr/0006-ledger-sealing-with-hmac-chain.md) | Selagem do ledger com cadeia de HMAC e âncora no log |
 
 A maior parte do código é escrita por agentes de IA, sempre por pull request revisado por um humano.
 As regras que eles seguem estão em [`AGENTS.md`](AGENTS.md), e as regras de arquitetura são testes
@@ -74,7 +75,7 @@ Cinco semanas, de 21/12/2026 a 24/01/2027. Cada semana é um milestone no GitHub
 
 - Outbox transacional e publicador com `SKIP LOCKED` (ADR-0004, T6).
 - Webhooks assinados com HMAC-SHA256 e timestamp, retry com backoff exponencial e estado `FAILED` (T5).
-- Hash chain sobre as transações contábeis e endpoint de verificação (T7).
+- Selagem das transações contábeis numa cadeia de HMAC, com checkpoint no log e endpoint de verificação (ADR-0006, T7).
 - Teste que procura dados pessoais e segredos nos logs (T9).
 
 ### Semana 5 — Conciliação e entrega (18/01 a 24/01)

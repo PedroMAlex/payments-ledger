@@ -42,6 +42,14 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
 - Ao travar contas, trave sempre em **ordem crescente de id** (`SELECT ... FOR UPDATE`), para não criar deadlock.
 - Eventos para fora (webhooks) saem **só** pelo outbox, gravado na mesma transação do lançamento.
 
+## Selagem do ledger (ADR-0006)
+
+- Só o job selador escreve em `ledger_seal`, e nunca com `UPDATE` ou `DELETE`.
+- Nunca sele dentro da transação de escrita: isso travaria a cabeça da cadeia e serializaria o sistema.
+- A chave de selagem vem de arquivo ou variável de ambiente; nunca do banco, do repositório ou de um teste
+  commitado. Nunca a registre em log nem a inclua em exceções.
+- A forma canônica de uma transação contábil, que entra no HMAC, é contrato: mudá-la invalida a cadeia inteira.
+
 ## Dados pessoais
 
 - Nunca registre em log, imprima, serialize em erro nem inclua em exceções: documento (CPF/CNPJ),
@@ -63,7 +71,7 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
 
 - Alterar ou apagar regras ArchUnit, ADRs, o threat model ou o glossário.
 - Adicionar uma dependência nova (explique no PR o porquê e o que foi considerado).
-- Mudar o esquema das tabelas do ledger, a regra de idempotência, a ordem de locks ou a hash chain da auditoria.
+- Mudar o esquema das tabelas do ledger, a regra de idempotência, a ordem de locks ou a selagem do ledger (ADR-0006).
 - Alterar uma migração Flyway já mergeada (crie uma nova).
 - Desabilitar, pular ou enfraquecer qualquer teste.
 

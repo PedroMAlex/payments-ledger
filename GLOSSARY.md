@@ -44,3 +44,12 @@ Termos do domínio como usados neste projeto. Nomes de código entre crases.
 - **Webhook**: notificação HTTP enviada ao cliente quando algo acontece com o dinheiro dele.
 - **Conciliação** (`Reconciliation`): comparação entre o ledger e o extrato do liquidante para encontrar divergências.
 - **Divergência** (`Discrepancy`): item que aparece só num lado, ou com valor diferente nos dois.
+
+## Auditoria
+
+- **Selagem** (`LedgerSeal`): registro, feito por um job depois do commit, que prende cada transação contábil
+  a uma cadeia de HMAC (ADR-0006). Serve para detectar quem altera o passado com acesso direto ao banco.
+- **Selo**: uma linha de `ledger_seal`: posição na cadeia, transação selada e o HMAC daquele elo.
+- **Topo da cadeia** (*head*): o HMAC do selo mais recente.
+- **Checkpoint** (âncora): linha de log com a posição e o topo da cadeia, publicada fora do banco. A verificação
+  compara a cadeia com um checkpoint.

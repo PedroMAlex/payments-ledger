@@ -43,4 +43,4 @@ O nível de isolamento padrão do PostgreSQL (`READ COMMITTED`) não impede isso
   e exige que toda a operação seja reexecutável. Rejeitada como padrão.
 - **`SERIALIZABLE`** — correto, mas transfere o problema para erros de serialização que o cliente precisa repetir.
 - **`UPDATE ... SET balance = balance - x WHERE balance >= x`** — atômico e rápido para uma conta, mas
-  não cobre bem holds, várias contas na mesma operação e a hash chain. Pode ser usado como otimização futura.
+  não cobre bem holds, várias contas na mesma operação e a selagem (ADR-0006). Pode ser usado como otimização futura.
