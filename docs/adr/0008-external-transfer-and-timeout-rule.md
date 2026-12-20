@@ -115,8 +115,8 @@ resposta da tabela acima muda o estado.
 
 - **ADR-0004:** o publicador de comandos para o trilho usa o padrão da seção 3, não o de webhooks.
   Usar o mesmo padrão para webhooks fica como melhoria; até lá, a ADR-0004 vale para eles.
-- **Ordem de locks:** contas antes da linha da transferência, a mesma regra que a ADR-0007 (em revisão
-  no PR #42) define para pagamentos.
+- **Ordem de locks:** contas antes da linha da transferência, a mesma regra que a ADR-0007 define
+  para pagamentos.
 
 ## Consequências
 

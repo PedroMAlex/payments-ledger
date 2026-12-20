@@ -50,6 +50,13 @@ Leia `docs/threat-model.md`, `GLOSSARY.md` e todos os arquivos de `docs/adr/` an
   commitado. Nunca a registre em log nem a inclua em exceções.
 - A forma canônica de uma transação contábil, que entra no HMAC, é contrato: mudá-la invalida a cadeia inteira.
 
+## Ciclo de vida do pagamento (ADR-0007)
+
+- A tabela de transições da ADR-0007 é a fonte da verdade; qualquer outra operação responde `409` sem efeito.
+- Quem é debitado decide: só o dono do pagador autoriza; só o dono do recebedor captura, cancela e devolve.
+- Ordem de locks: contas de cliente (ordem crescente de id) e depois a linha do pagamento. Nunca o inverso,
+  e o job de expiração usa uma transação por pagamento.
+
 ## Transferência externa (ADR-0008)
 
 - Nunca chame o trilho de pagamento dentro de uma transação SQL: reserve o comando, chame fora, registre o resultado.
