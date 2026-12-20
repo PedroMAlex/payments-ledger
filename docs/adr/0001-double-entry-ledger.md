@@ -3,6 +3,7 @@
 - Status: aceita
 - Data: 2026-12
 - Histórico: 2026-12-20 — revisada com o questionamento da Fase 2 (Q3, Q4, Q9 em `docs/notas/questionamento-fase-2.md`): saldo materializado só para contas de cliente, `held_amount` e job de verificação.
+- Histórico: 2026-12-20 — a verificação passa a conferir o `held_amount` e a rodar em snapshot consistente (ADR-0007).
 
 ## Contexto
 
@@ -32,7 +33,8 @@ de partidas dobradas: todo movimento sai de algum lugar e entra em outro, e o hi
      por toda transação do sistema (ver ADR-0003).
    - **Verificação**: um job, a cada 15 minutos e sob demanda por um endpoint de administração, compara o
      saldo materializado de cada conta de cliente com a soma dos seus lançamentos, e a soma global com zero.
-     Uma divergência é **incidente**: é registrada e gera alerta, e nunca é corrigida automaticamente,
+     Também confere o `held_amount` contra os pagamentos autorizados (ADR-0007, seção 8). Tudo num
+     snapshot consistente (`REPEATABLE READ`), para não acusar uma operação pela metade. Uma divergência é **incidente**: é registrada e gera alerta, e nunca é corrigida automaticamente,
      porque corrigir esconderia o bug que a causou.
 6. **Saldo disponível** = saldo contábil − holds ativos (ver `GLOSSARY.md`). Hold não é lançamento, porque
    nenhum dinheiro mudou de lugar. O total reservado fica na coluna `held_amount` de `account_balance`,
