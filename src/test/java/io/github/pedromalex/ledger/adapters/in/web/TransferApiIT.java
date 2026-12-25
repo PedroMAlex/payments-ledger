@@ -9,6 +9,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +28,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/** Internal transfers through the API (issue #17; ADR-0003; threats T1, T4 and T6; seam 2). */
+/**
+ * Internal transfers through the API (issue #17; ADR-0003; threats T1, T4 and T6; seam 2), each with an
+ * Idempotency-Key (issue #18; ADR-0004; threat T2).
+ */
 class TransferApiIT extends IntegrationTest {
 
     private static final int PARALLEL = 12;
@@ -127,7 +133,7 @@ class TransferApiIT extends IntegrationTest {
     @Test
     void refusesMissingOrInvalidAmounts() throws Exception {
         deposit(source, 1_000);
-        HttpResponse<String> missing = post("/v1/transfers", ownerKey, """
+        HttpResponse<String> missing = post("/v1/transfers", ownerKey, UUID.randomUUID().toString(), """
                 {"sourceAccountId": "%s", "destinationAccountId": "%s", "currency": "BRL"}
                 """.formatted(source, destination));
 
@@ -193,6 +199,129 @@ class TransferApiIT extends IntegrationTest {
         assertThat(globalSum()).isZero();
     }
 
+    // ADR-0004 item 1: without a valid key nothing moves, whatever the body says.
+    @Test
+    void aTransferWithoutAValidIdempotencyKeyIsRefused() throws Exception {
+        deposit(source, 1_000);
+        String body = transferBody(source, destination, 100);
+
+        HttpResponse<String> missing = post("/v1/transfers", ownerKey, null, body);
+        HttpResponse<String> blank = post("/v1/transfers", ownerKey, " ", body);
+        HttpResponse<String> tooLong = post("/v1/transfers", ownerKey, "k".repeat(65), body);
+
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(blank.statusCode()).isEqualTo(400);
+        assertThat(tooLong.statusCode()).isEqualTo(400);
+        assertThat(missing.body()).contains("Idempotency-Key").doesNotContain("k".repeat(65));
+        assertThat(transfer(ownerKey, "k".repeat(64), source, destination, 100).statusCode()).isEqualTo(201);
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(900);
+    }
+
+    // Threat T2: a retry gets the first answer, status and Location included, and moves nothing again.
+    @Test
+    void aRepeatedTransferGetsTheRecordedAnswerAndMovesMoneyOnce() throws Exception {
+        deposit(source, 1_000);
+        String key = UUID.randomUUID().toString();
+
+        HttpResponse<String> first = transfer(ownerKey, key, source, destination, 300);
+        HttpResponse<String> repeated = transfer(ownerKey, key, source, destination, 300);
+
+        assertThat(first.statusCode()).isEqualTo(201);
+        assertThat(repeated.statusCode()).isEqualTo(201);
+        assertThat(repeated.body()).isEqualTo(first.body());
+        assertThat(repeated.headers().firstValue("Location")).isEqualTo(first.headers().firstValue("Location"));
+        assertThat(repeated.headers().firstValue("Content-Type").orElseThrow()).startsWith("application/json");
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(700);
+        assertThat(ledgerBalance(otherKey, destination)).isEqualTo(300);
+    }
+
+    // ADR-0004: the same key with another body is refused, and the first transfer stands alone.
+    @Test
+    void theSameKeyWithAnotherBodyIsRefused() throws Exception {
+        deposit(source, 1_000);
+        String key = UUID.randomUUID().toString();
+        transfer(ownerKey, key, source, destination, 300);
+
+        HttpResponse<String> reused = transfer(ownerKey, key, source, destination, 400);
+
+        assertThat(reused.statusCode()).isEqualTo(422);
+        assertThat(reused.body()).contains("Idempotency-Key");
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(700);
+    }
+
+    // ADR-0004: a failed request rolls its key back, so the client may repeat the same key later.
+    @Test
+    void aFailedTransferDoesNotKeepItsKey() throws Exception {
+        String key = UUID.randomUUID().toString();
+
+        HttpResponse<String> refused = transfer(ownerKey, key, source, destination, 300);
+        deposit(source, 1_000);
+        HttpResponse<String> retried = transfer(ownerKey, key, source, destination, 300);
+
+        assertThat(refused.statusCode()).isEqualTo(422);
+        assertThat(retried.statusCode()).isEqualTo(201);
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(700);
+    }
+
+    // The key is the client's own name: another client using the same one makes its own transfer.
+    @Test
+    void anotherClientMayUseTheSameKey() throws Exception {
+        deposit(source, 1_000);
+        deposit(destination, 1_000);
+        String key = UUID.randomUUID().toString();
+
+        assertThat(transfer(ownerKey, key, source, destination, 300).statusCode()).isEqualTo(201);
+        assertThat(transfer(otherKey, key, destination, source, 100).statusCode()).isEqualTo(201);
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(800);
+        assertThat(ledgerBalance(otherKey, destination)).isEqualTo(1_200);
+    }
+
+    // Threat T2 and ADR-0003 item 6: the same request sent many times at once debits once.
+    @Test
+    void theSameKeyInParallelDebitsOnce() throws Exception {
+        deposit(source, 1_000);
+        String key = UUID.randomUUID().toString();
+
+        List<HttpResponse<String>> responses = inParallel(i -> transfer(ownerKey, key, source, destination, 100));
+
+        assertThat(responses).extracting(HttpResponse::statusCode).containsOnly(201);
+        assertThat(responses).extracting(HttpResponse::body).containsOnly(responses.getFirst().body());
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(900);
+        assertThat(ledgerBalance(otherKey, destination)).isEqualTo(100);
+        assertThat(postedBalance(source)).isEqualTo(900);
+        assertThat(negativeCustomerBalances()).isZero();
+        assertThat(globalSum()).isZero();
+    }
+
+    // ADR-0004: a duplicate waits at most 5 seconds for the first request, then is told to try again.
+    @Test
+    void aDuplicateThatWaitsTooLongForTheFirstRequestGetsAConflict() throws Exception {
+        deposit(source, 1_000);
+        String key = UUID.randomUUID().toString();
+        String ownerId = jdbc.sql("SELECT owner_client_id::text FROM account WHERE id = :id")
+                .param("id", UUID.fromString(source)).query(String.class).single();
+
+        // Another request holds the key in a transaction that has not ended.
+        try (Connection first = DriverManager.getConnection(POSTGRES.getJdbcUrl(), APP_ROLE, APP_PASSWORD)) {
+            first.setAutoCommit(false);
+            try (var statement = first.createStatement()) {
+                statement.execute("INSERT INTO idempotency_key (client_id, idempotency_key, request_fingerprint, "
+                        + "claimed_at) VALUES ('" + ownerId + "', '" + key + "', '\\x" + "00".repeat(32)
+                        + "', now())");
+            }
+            long started = System.nanoTime();
+
+            HttpResponse<String> duplicate = transfer(ownerKey, key, source, destination, 100);
+
+            assertThat(duplicate.statusCode()).isEqualTo(409);
+            assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofSeconds(5));
+            first.rollback();
+        }
+        assertThat(ledgerBalance(ownerKey, source)).isEqualTo(1_000);
+        // Nothing was kept: once the first request is gone, the same key goes through.
+        assertThat(transfer(ownerKey, key, source, destination, 100).statusCode()).isEqualTo(201);
+    }
+
     private String registerClient(String name) throws Exception {
         return AdminBootstrap.apiKeyIn(post("/v1/admin/clients", AdminBootstrap.adminApiKey(port),
                 "{\"name\": \"" + name + "\"}"));
@@ -212,10 +341,20 @@ class TransferApiIT extends IntegrationTest {
         assertThat(deposited.statusCode()).isEqualTo(200);
     }
 
+    // A new Idempotency-Key per call: each call is a new request, not a retry.
     private HttpResponse<String> transfer(String key, String from, String to, long amount) throws Exception {
-        return post("/v1/transfers", key, """
+        return transfer(key, UUID.randomUUID().toString(), from, to, amount);
+    }
+
+    private HttpResponse<String> transfer(String key, String idempotencyKey, String from, String to, long amount)
+            throws Exception {
+        return post("/v1/transfers", key, idempotencyKey, transferBody(from, to, amount));
+    }
+
+    private static String transferBody(String from, String to, long amount) {
+        return """
                 {"sourceAccountId": "%s", "destinationAccountId": "%s", "amount": %d, "currency": "BRL"}
-                """.formatted(from, to, amount));
+                """.formatted(from, to, amount);
     }
 
     private long ledgerBalance(String key, String account) throws Exception {
@@ -276,11 +415,19 @@ class TransferApiIT extends IntegrationTest {
     }
 
     private HttpResponse<String> post(String path, String bearer, String json) throws Exception {
+        return post(path, bearer, null, json);
+    }
+
+    private HttpResponse<String> post(String path, String bearer, String idempotencyKey, String json)
+            throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json));
         if (bearer != null) {
             request.header("Authorization", "Bearer " + bearer);
+        }
+        if (idempotencyKey != null) {
+            request.header("Idempotency-Key", idempotencyKey);
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }

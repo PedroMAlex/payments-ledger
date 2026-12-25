@@ -9,9 +9,12 @@ import io.github.pedromalex.ledger.domain.ClientNotFoundException;
 import io.github.pedromalex.ledger.domain.ClientRoleRequiredException;
 import io.github.pedromalex.ledger.domain.CurrencyMismatchException;
 import io.github.pedromalex.ledger.domain.DestinationAccountNotFoundException;
+import io.github.pedromalex.ledger.domain.IdempotencyKeyBusyException;
+import io.github.pedromalex.ledger.domain.IdempotencyKeyReusedException;
 import io.github.pedromalex.ledger.domain.InsufficientFundsException;
 import io.github.pedromalex.ledger.domain.InvalidClientNameException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
+import io.github.pedromalex.ledger.domain.InvalidIdempotencyKeyException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
 import io.github.pedromalex.ledger.domain.NonPositiveAmountException;
 import io.github.pedromalex.ledger.domain.SameAccountTransferException;
@@ -62,20 +65,21 @@ class ApiExceptionHandler {
         return problem(HttpStatus.FORBIDDEN, exception);
     }
 
-    @ExceptionHandler(AdminKeyNotRevocableException.class)
-    ProblemDetail conflict(AdminKeyNotRevocableException exception) {
+    @ExceptionHandler({AdminKeyNotRevocableException.class, IdempotencyKeyBusyException.class})
+    ProblemDetail conflict(RuntimeException exception) {
         return problem(HttpStatus.CONFLICT, exception);
     }
 
     @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class,
-            MissingAmountException.class})
+            MissingAmountException.class, InvalidIdempotencyKeyException.class, MalformedRequestBodyException.class})
     ProblemDetail badRequest(RuntimeException exception) {
         return problem(HttpStatus.BAD_REQUEST, exception);
     }
 
     @ExceptionHandler({UnsupportedCurrencyException.class, NonPositiveAmountException.class,
             AmountAboveLimitException.class, CurrencyMismatchException.class, SameAccountTransferException.class,
-            DestinationAccountNotFoundException.class, InsufficientFundsException.class})
+            DestinationAccountNotFoundException.class, InsufficientFundsException.class,
+            IdempotencyKeyReusedException.class})
     ProblemDetail unprocessable(RuntimeException exception) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, exception);
     }
