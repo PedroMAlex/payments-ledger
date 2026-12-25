@@ -1,11 +1,18 @@
 package io.github.pedromalex.ledger.adapters.in.web;
 
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
+import io.github.pedromalex.ledger.domain.AdminRoleRequiredException;
+import io.github.pedromalex.ledger.domain.BootstrapRefusedException;
+import io.github.pedromalex.ledger.domain.ClientNotFoundException;
+import io.github.pedromalex.ledger.domain.InvalidClientNameException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
+import io.github.pedromalex.ledger.domain.UnauthenticatedException;
 import io.github.pedromalex.ledger.domain.UnsupportedCurrencyException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -23,7 +30,25 @@ class ApiExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, exception);
     }
 
-    @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class})
+    @ExceptionHandler(ClientNotFoundException.class)
+    ProblemDetail clientNotFound(ClientNotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, exception);
+    }
+
+    // Each exception covers every way its credential can fail, so the answer never says what was wrong.
+    @ExceptionHandler({UnauthenticatedException.class, BootstrapRefusedException.class})
+    ResponseEntity<ProblemDetail> unauthenticated(RuntimeException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(problem(HttpStatus.UNAUTHORIZED, exception));
+    }
+
+    @ExceptionHandler(AdminRoleRequiredException.class)
+    ProblemDetail forbidden(AdminRoleRequiredException exception) {
+        return problem(HttpStatus.FORBIDDEN, exception);
+    }
+
+    @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class})
     ProblemDetail badRequest(RuntimeException exception) {
         return problem(HttpStatus.BAD_REQUEST, exception);
     }

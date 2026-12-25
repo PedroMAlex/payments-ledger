@@ -26,6 +26,8 @@ public abstract class IntegrationTest {
 
     protected static final String APP_ROLE = "ledger_app";
     protected static final String APP_PASSWORD = randomPassword();
+    // Generated per run, like the database password, so no bootstrap token is ever committed.
+    protected static final String BOOTSTRAP_TOKEN = randomPassword();
 
     static {
         POSTGRES.start();
@@ -39,6 +41,7 @@ public abstract class IntegrationTest {
         registry.add("spring.flyway.user", POSTGRES::getUsername);
         registry.add("spring.flyway.password", POSTGRES::getPassword);
         registry.add("spring.flyway.placeholders.app_password", () -> APP_PASSWORD);
+        registry.add("ledger.bootstrap.token", () -> BOOTSTRAP_TOKEN);
     }
 
     // Hex keeps the password free of quotes, since V1 embeds it in a SQL string literal.
