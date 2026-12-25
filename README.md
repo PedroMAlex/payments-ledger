@@ -133,6 +133,7 @@ LEDGER_DB_MIGRATION_PASSWORD=ledger-dev-only LEDGER_DB_APP_PASSWORD=<escolha uma
 | `LEDGER_DB_APP_PASSWORD` | Senha da role `ledger_app`, definida na V1 | — |
 | `LEDGER_BOOTSTRAP_TOKEN` | Token de uso único que cria o primeiro administrador (mínimo de 32 caracteres) | — |
 | `LEDGER_BOOTSTRAP_TOKEN_PATH` | Arquivo com esse token, no lugar da variável acima (nunca as duas) | — |
+| `LEDGER_RAIL_SIMULATOR_ENABLED` | Liga a rota do trilho simulado (`/simulator/deposits`), que cria dinheiro sem credencial. Só para teste e demonstração | `false` |
 
 ### Primeiro administrador
 
@@ -159,6 +160,21 @@ conta inexistente recebem o mesmo `404` (ameaça T4). O administrador não abre 
 O administrador revoga a chave de um cliente em `POST /v1/admin/clients/{id}/revoke` (`204`, e repetir é
 inofensivo). A revogação vale a partir da requisição seguinte e não tem volta, nem no banco. A chave do
 próprio administrador não pode ser revogada (`409`), porque o token de bootstrap não serve uma segunda vez.
+
+### Depósito pelo trilho simulado
+
+Dinheiro entra como um Pix recebido de outro banco. O trilho simulado tem uma rota própria, fora de `/v1`,
+que faz o papel do outro banco: registra a transferência e avisa o ledger, que consulta o trilho pelo
+`endToEndId` antes de lançar o débito em `settlement` e o crédito na conta. A rota cria dinheiro sem
+credencial, então só existe com `LEDGER_RAIL_SIMULATOR_ENABLED=true` (padrão: desligada).
+
+```bash
+curl -X POST http://localhost:8080/simulator/deposits -H "Content-Type: application/json" \
+  -d '{"endToEndId": "E12345678202612281530AbCdEfGhIjK", "accountId": "<id da conta>", "amount": 1050, "currency": "BRL"}'
+```
+
+O mesmo `endToEndId` enviado de novo credita uma vez só e devolve a mesma resposta. O mesmo `endToEndId`
+com outros dados recebe `409`.
 
 Um banco de desenvolvimento com contas abertas antes da autenticação não passa na migração V5, que exige
 um dono para toda conta de cliente: recrie-o.
