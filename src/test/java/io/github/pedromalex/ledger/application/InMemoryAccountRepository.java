@@ -39,6 +39,10 @@ class InMemoryAccountRepository implements AccountRepository {
         return balance;
     }
 
+    int size() {
+        return accounts.size();
+    }
+
     /** Lets a test give a customer account a balance, as a future transfer would. */
     void setMaterializedBalance(AccountId id, AccountBalance balance) {
         materialized.put(id, balance);

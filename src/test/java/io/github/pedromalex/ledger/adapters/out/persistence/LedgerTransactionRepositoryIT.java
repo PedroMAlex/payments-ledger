@@ -8,6 +8,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.pedromalex.ledger.domain.Account;
 import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountRepository;
+import io.github.pedromalex.ledger.domain.ApiKey;
+import io.github.pedromalex.ledger.domain.Client;
+import io.github.pedromalex.ledger.domain.ClientId;
+import io.github.pedromalex.ledger.domain.ClientRepository;
+import io.github.pedromalex.ledger.domain.ClientRole;
 import io.github.pedromalex.ledger.domain.LedgerTransaction;
 import io.github.pedromalex.ledger.domain.LedgerTransactionId;
 import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
@@ -34,11 +39,17 @@ class LedgerTransactionRepositoryIT extends IntegrationTest {
     @Autowired
     private AccountRepository accounts;
 
+    @Autowired
+    private ClientRepository clients;
+
+    // Every customer account belongs to a registered client (threat T4).
+    private ClientId owner;
+
     // Postings must point at existing accounts (V3__create_accounts.sql).
     @BeforeEach
     void createAccounts() {
         for (AccountId account : List.of(alice, bob, fees)) {
-            accounts.create(Account.openCustomer(account, "Test", TaxId.of("52998224725"), Money.BRL));
+            accounts.create(Account.openCustomer(account, owner(), "Test", TaxId.of("52998224725"), Money.BRL));
         }
     }
 
@@ -101,5 +112,14 @@ class LedgerTransactionRepositoryIT extends IntegrationTest {
                 List.of(new Posting(alice, DEBIT, Money.brl(500)), new Posting(bob, CREDIT, Money.brl(500))));
         ledger.append(transfer);
         return transfer;
+    }
+
+    private ClientId owner() {
+        if (owner == null) {
+            Client client = new Client(ClientId.random(), "Fintech", ClientRole.CLIENT, ApiKey.generate().hash());
+            clients.create(client);
+            owner = client.id();
+        }
+        return owner;
     }
 }

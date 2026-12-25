@@ -17,6 +17,11 @@ public interface ClientRepository {
 
     Optional<Client> findById(ClientId id);
 
-    /** The client whose API key has this hash. */
+    /**
+     * Revokes the client's key from now on. A key already revoked keeps the moment of its first revocation.
+     */
+    void revoke(ClientId id);
+
+    /** The client whose API key has this hash, revoked or not. */
     Optional<Client> findByApiKeyHash(ApiKeyHash hash);
 }

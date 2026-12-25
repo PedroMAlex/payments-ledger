@@ -1,12 +1,15 @@
 package io.github.pedromalex.ledger.domain;
 
+import java.time.Instant;
 import java.util.Objects;
 
 /**
  * Who calls the API: a client application or an administrator, known by the
  * hash of its API key.
+ *
+ * @param revokedAt when an administrator revoked the key, or {@code null} while it is valid
  */
-public record Client(ClientId id, String name, ClientRole role, ApiKeyHash apiKeyHash) {
+public record Client(ClientId id, String name, ClientRole role, ApiKeyHash apiKeyHash, Instant revokedAt) {
 
     /** Matches the {@code name} column of {@code client}. */
     public static final int MAX_NAME_LENGTH = 100;
@@ -18,6 +21,15 @@ public record Client(ClientId id, String name, ClientRole role, ApiKeyHash apiKe
         name = requireValidName(name);
     }
 
+    /** A client just registered, whose key is valid. */
+    public Client(ClientId id, String name, ClientRole role, ApiKeyHash apiKeyHash) {
+        this(id, name, role, apiKeyHash, null);
+    }
+
+    public boolean isRevoked() {
+        return revokedAt != null;
+    }
+
     public boolean isAdmin() {
         return role == ClientRole.ADMIN;
     }
@@ -26,6 +38,13 @@ public record Client(ClientId id, String name, ClientRole role, ApiKeyHash apiKe
     public void requireAdmin() {
         if (!isAdmin()) {
             throw new AdminRoleRequiredException();
+        }
+    }
+
+    /** @throws ClientRoleRequiredException if this is an administrator */
+    public void requireClientRole() {
+        if (isAdmin()) {
+            throw new ClientRoleRequiredException();
         }
     }
 

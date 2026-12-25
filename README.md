@@ -149,6 +149,20 @@ mais e pode ser removido da configuração. Com a chave do administrador, cada a
 em `POST /v1/admin/clients` (`{"name": "..."}`), e a resposta traz a API key dela, também uma única vez:
 o banco guarda só o SHA-256 da chave.
 
+### Autenticação e posse de conta
+
+Toda rota, exceto o bootstrap e o health check, exige `Authorization: Bearer <api key>`. Chave ausente,
+inválida ou revogada recebe o mesmo `401`, com corpo genérico. Cada conta pertence ao cliente que a abriu
+em `POST /v1/accounts`, e um cliente só enxerga as próprias contas: conta de outro cliente, conta interna e
+conta inexistente recebem o mesmo `404` (ameaça T4). O administrador não abre nem consulta contas (`403`).
+
+O administrador revoga a chave de um cliente em `POST /v1/admin/clients/{id}/revoke` (`204`, e repetir é
+inofensivo). A revogação vale a partir da requisição seguinte e não tem volta, nem no banco. A chave do
+próprio administrador não pode ser revogada (`409`), porque o token de bootstrap não serve uma segunda vez.
+
+Um banco de desenvolvimento com contas abertas antes da autenticação não passa na migração V5, que exige
+um dono para toda conta de cliente: recrie-o.
+
 As sete regras da ADR-0005 ficam em `src/test/java/.../architecture/`. Cada regra tem um fixture que a
 viola de propósito, e o teste exige que ela reprove: uma regra que não pega nada não passa.
 

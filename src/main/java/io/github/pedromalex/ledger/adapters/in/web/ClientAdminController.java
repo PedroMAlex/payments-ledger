@@ -4,6 +4,7 @@ import io.github.pedromalex.ledger.application.BootstrapAdmin;
 import io.github.pedromalex.ledger.application.GetClient;
 import io.github.pedromalex.ledger.application.IssuedApiKey;
 import io.github.pedromalex.ledger.application.RegisterClient;
+import io.github.pedromalex.ledger.application.RevokeApiKey;
 import io.github.pedromalex.ledger.domain.BootstrapRefusedException;
 import io.github.pedromalex.ledger.domain.Client;
 import io.github.pedromalex.ledger.domain.ClientId;
@@ -21,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The first administrator, and the client applications the administrator registers (PRD #3, stories 57 and 58). */
+/** The first administrator, and the client applications the administrator registers (PRD #3, stories 57 and 58), and revocation of their keys. */
 @RestController
 @RequestMapping("/v1/admin")
 class ClientAdminController {
@@ -31,11 +32,14 @@ class ClientAdminController {
     private final BootstrapAdmin bootstrapAdmin;
     private final RegisterClient registerClient;
     private final GetClient getClient;
+    private final RevokeApiKey revokeApiKey;
 
-    ClientAdminController(BootstrapAdmin bootstrapAdmin, RegisterClient registerClient, GetClient getClient) {
+    ClientAdminController(BootstrapAdmin bootstrapAdmin, RegisterClient registerClient, GetClient getClient,
+                          RevokeApiKey revokeApiKey) {
         this.bootstrapAdmin = bootstrapAdmin;
         this.registerClient = registerClient;
         this.getClient = getClient;
+        this.revokeApiKey = revokeApiKey;
     }
 
     // The bootstrap token travels as a bearer credential, like an API key, so it stays out of URLs and
@@ -56,6 +60,13 @@ class ClientAdminController {
     @GetMapping("/clients/{id}")
     ClientResponse get(Client caller, @PathVariable String id) {
         return ClientResponse.from(getClient.get(caller, parse(id)));
+    }
+
+    // Revoking twice answers like revoking once, so a retry after a lost answer is harmless.
+    @PostMapping("/clients/{id}/revoke")
+    ResponseEntity<Void> revoke(Client caller, @PathVariable String id) {
+        revokeApiKey.revoke(caller, parse(id));
+        return ResponseEntity.noContent().build();
     }
 
     // no-store keeps the only copy of the key out of every cache between here and the caller.

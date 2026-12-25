@@ -13,7 +13,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
  * Gives a controller method that declares a {@link Client} parameter the caller, authenticated by the
- * API key in the {@code Authorization} header. A missing, malformed or unknown key fails the request
+ * API key in the {@code Authorization} header. A missing, malformed, unknown or revoked key fails the request
  * before the method runs.
  */
 @Component

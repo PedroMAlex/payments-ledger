@@ -64,6 +64,29 @@ class AccountTablesIT extends IntegrationTest {
         }
     }
 
+    // Threat T4: a customer account always belongs to a registered client, and the system's own
+    // accounts belong to none.
+    @Test
+    void aCustomerAccountBelongsToAnExistingClientAndAnInternalOneToNone() throws SQLException {
+        try (Connection app = appConnection()) {
+            UUID owner = insertClient(app);
+            assertRefused(() -> insertAccount(app, UUID.randomUUID(), "CUSTOMER", "52998224725", null), CHECK_VIOLATION);
+            assertRefused(() -> insertAccount(app, UUID.randomUUID(), "INTERNAL", null, owner), CHECK_VIOLATION);
+            assertRefused(() -> insertAccount(app, UUID.randomUUID(), "CUSTOMER", "52998224725", UUID.randomUUID()),
+                    FOREIGN_KEY_VIOLATION);
+        }
+    }
+
+    @Test
+    void theOwnerOfAnAccountCannotBeChanged() throws SQLException {
+        UUID account = customerAccountWithZeroBalance();
+        try (Connection app = appConnection()) {
+            UUID other = insertClient(app);
+            assertRefused(() -> execute(app, "UPDATE account SET owner_client_id = '" + other + "' WHERE id = '"
+                    + account + "'"), INSUFFICIENT_PRIVILEGE);
+        }
+    }
+
     @Test
     void aPostingMustPointAtAnExistingAccount() throws SQLException {
         UUID settlement = UUID.fromString(queryString("SELECT id::text FROM account WHERE holder_name = 'settlement'"));
@@ -100,14 +123,29 @@ class AccountTablesIT extends IntegrationTest {
         return account;
     }
 
+    // A customer account gets a client of its own as owner, so each test checks one rule at a time.
     private static void insertAccount(Connection app, UUID id, String type, String document) throws SQLException {
-        try (PreparedStatement insert = app.prepareStatement(
-                "INSERT INTO account (id, type, currency, holder_name, document) VALUES (?, ?, 'BRL', 'Maria Silva', ?)")) {
+        insertAccount(app, id, type, document, "CUSTOMER".equals(type) ? insertClient(app) : null);
+    }
+
+    private static void insertAccount(Connection app, UUID id, String type, String document, UUID owner)
+            throws SQLException {
+        try (PreparedStatement insert = app.prepareStatement("INSERT INTO account "
+                + "(id, type, currency, holder_name, document, owner_client_id) VALUES (?, ?, 'BRL', 'Maria Silva', ?, ?)")) {
             insert.setObject(1, id);
             insert.setString(2, type);
             insert.setString(3, document);
+            insert.setObject(4, owner);
             insert.executeUpdate();
         }
+    }
+
+    private static UUID insertClient(Connection app) throws SQLException {
+        UUID id = UUID.randomUUID();
+        String hash = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
+        execute(app, "INSERT INTO client (id, name, role, api_key_hash) VALUES ('" + id + "', 'Fintech', 'CLIENT', '"
+                + hash + "')");
+        return id;
     }
 
     private static void insertBalance(Connection app, UUID account, String type, long ledgerBalance, long held)

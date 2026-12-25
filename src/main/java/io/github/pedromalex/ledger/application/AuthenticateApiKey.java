@@ -7,7 +7,7 @@ import io.github.pedromalex.ledger.domain.UnauthenticatedException;
 
 /**
  * Finds who is calling from the API key a request presents. The key is looked up by its SHA-256, the only
- * form stored (threat T4).
+ * form stored (threat T4). A revoked key is refused exactly like one that was never issued.
  */
 public class AuthenticateApiKey {
 
@@ -20,6 +20,7 @@ public class AuthenticateApiKey {
     public Client authenticate(String presentedKey) {
         return ApiKey.parse(presentedKey)
                 .flatMap(key -> clients.findByApiKeyHash(key.hash()))
+                .filter(client -> !client.isRevoked())
                 .orElseThrow(UnauthenticatedException::new);
     }
 }
