@@ -52,6 +52,12 @@ class MoneyTest {
     }
 
     @Test
+    void refusesAMissingCurrency() {
+        assertThatThrownBy(() -> Money.of(100, null))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
     void acceptsBrlFromClientInput() {
         assertThat(Money.fromClientInput(1050, "BRL")).isEqualTo(Money.brl(1050));
     }

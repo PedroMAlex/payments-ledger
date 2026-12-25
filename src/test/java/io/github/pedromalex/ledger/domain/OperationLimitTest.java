@@ -54,8 +54,25 @@ class OperationLimitTest {
     }
 
     @Test
-    void refusesAnAmountInAnotherCurrencyThanTheCeiling() {
-        Money dollars = Money.of(1050, Currency.getInstance("USD"));
+    void acceptsACeilingUpToTheLargestIntegerJavaScriptRepresentsExactly() {
+        long maxSafeJavaScriptInteger = 9_007_199_254_740_991L;
+
+        OperationLimit limit = new OperationLimit(Money.brl(maxSafeJavaScriptInteger));
+
+        assertThat(limit.maximum()).isEqualTo(Money.brl(maxSafeJavaScriptInteger));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {9_007_199_254_740_992L, Long.MAX_VALUE})
+    void refusesACeilingAboveTheLargestIntegerJavaScriptRepresentsExactly(long amountMinor) {
+        assertThatThrownBy(() -> new OperationLimit(Money.brl(amountMinor)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1050, 0, -1050})
+    void refusesAnAmountInAnotherCurrencyThanTheCeilingWhateverItsSign(long amountMinor) {
+        Money dollars = Money.of(amountMinor, Currency.getInstance("USD"));
 
         assertThatThrownBy(() -> OperationLimit.DEFAULT.validate(dollars))
                 .isInstanceOf(CurrencyMismatchException.class);

@@ -55,6 +55,16 @@ public record Money(long amountMinor, Currency currency) {
         }
     }
 
+    public boolean isPositive() {
+        return amountMinor > 0;
+    }
+
+    /** Compares only amounts in the same currency; comparing across currencies has no meaning here. */
+    public boolean isGreaterThan(Money other) {
+        requireSameCurrency(other);
+        return amountMinor > other.amountMinor;
+    }
+
     private void requireSameCurrency(Money other) {
         if (!currency.equals(other.currency)) {
             throw new CurrencyMismatchException(currency, other.currency);
