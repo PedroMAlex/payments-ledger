@@ -192,6 +192,29 @@ checagem de saldo disponível (ADR-0003). Saldo insuficiente, origem igual ao de
 recebem `422`, sem nenhum lançamento. Conta de origem de outro cliente recebe o mesmo `404` de uma conta
 inexistente (T4). A `Idempotency-Key` chega com o issue #18; até lá, repetir a requisição transfere de novo.
 
+### Extrato da conta
+
+O dono de uma conta lê os lançamentos dela, do mais antigo para o mais novo:
+
+```bash
+curl "http://localhost:8080/v1/accounts/<sua conta>/statement?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z&limit=50" \
+  -H "Authorization: Bearer $API_KEY"
+```
+
+Cada item traz data, direção (`CREDIT` ou `DEBIT`), valor em centavos, tipo e id da transação contábil, e o
+saldo contábil logo depois dele. `from` (inclusivo) e `to` (exclusivo) são instantes ISO-8601 e filtram pela
+data da transação. Os dois são opcionais. `limit` vai de 1 a 200, com padrão 50.
+
+Quando há mais itens, a resposta traz `nextCursor`, que é repassado como `cursor` para pedir a página
+seguinte. Os lançamentos seguem a ordem em que entraram no ledger. Como toda escrita trava a conta antes
+(ADR-0003), essa ordem é estável: um lançamento novo nunca aparece no meio de páginas já lidas.
+
+A data de cada item é o início da transação, não o commit. Por isso, em casos raros, duas datas vizinhas
+saem fora de ordem, e um período que já terminou ainda pode ganhar um item, de uma transação que começou
+dentro dele e só fez commit depois. O saldo depois de cada item conta todos os lançamentos anteriores da
+conta, inclusive os que o período deixou de fora. Conta de outro cliente recebe o mesmo `404` de uma conta
+inexistente (T4).
+
 Um banco de desenvolvimento com contas abertas antes da autenticação não passa na migração V5, que exige
 um dono para toda conta de cliente: recrie-o.
 

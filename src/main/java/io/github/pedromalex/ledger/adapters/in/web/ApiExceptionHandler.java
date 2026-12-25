@@ -12,6 +12,8 @@ import io.github.pedromalex.ledger.domain.DestinationAccountNotFoundException;
 import io.github.pedromalex.ledger.domain.InsufficientFundsException;
 import io.github.pedromalex.ledger.domain.InvalidClientNameException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
+import io.github.pedromalex.ledger.domain.InvalidStatementPageSizeException;
+import io.github.pedromalex.ledger.domain.InvalidStatementPeriodException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
 import io.github.pedromalex.ledger.domain.NonPositiveAmountException;
 import io.github.pedromalex.ledger.domain.SameAccountTransferException;
@@ -68,7 +70,9 @@ class ApiExceptionHandler {
     }
 
     @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class,
-            MissingAmountException.class})
+            MissingAmountException.class, InvalidStatementPeriodException.class,
+            InvalidStatementPageSizeException.class, InvalidStatementCursorException.class,
+            InvalidQueryParameterException.class})
     ProblemDetail badRequest(RuntimeException exception) {
         return problem(HttpStatus.BAD_REQUEST, exception);
     }

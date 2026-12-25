@@ -4,6 +4,7 @@ import io.github.pedromalex.ledger.application.AuthenticateApiKey;
 import io.github.pedromalex.ledger.application.BootstrapAdmin;
 import io.github.pedromalex.ledger.application.CreditDeposit;
 import io.github.pedromalex.ledger.application.GetAccountBalance;
+import io.github.pedromalex.ledger.application.GetAccountStatement;
 import io.github.pedromalex.ledger.application.GetClient;
 import io.github.pedromalex.ledger.application.GetInternalTransfer;
 import io.github.pedromalex.ledger.application.MakeInternalTransfer;
@@ -17,6 +18,7 @@ import io.github.pedromalex.ledger.domain.DepositRepository;
 import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
 import io.github.pedromalex.ledger.domain.OperationLimit;
 import io.github.pedromalex.ledger.domain.PaymentRail;
+import io.github.pedromalex.ledger.domain.StatementRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +36,11 @@ class UseCaseConfiguration {
     @Bean
     GetAccountBalance getAccountBalance(AccountRepository accounts) {
         return new GetAccountBalance(accounts);
+    }
+
+    @Bean
+    GetAccountStatement getAccountStatement(AccountRepository accounts, StatementRepository postings) {
+        return new GetAccountStatement(accounts, postings);
     }
 
     @Bean
