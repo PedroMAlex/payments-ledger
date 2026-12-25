@@ -131,6 +131,23 @@ LEDGER_DB_MIGRATION_PASSWORD=ledger-dev-only LEDGER_DB_APP_PASSWORD=<escolha uma
 | `LEDGER_DB_MIGRATION_USER` | Login de bootstrap usado pelo Flyway | `ledger` |
 | `LEDGER_DB_MIGRATION_PASSWORD` | Senha desse login | — |
 | `LEDGER_DB_APP_PASSWORD` | Senha da role `ledger_app`, definida na V1 | — |
+| `LEDGER_BOOTSTRAP_TOKEN` | Token de uso único que cria o primeiro administrador (mínimo de 32 caracteres) | — |
+| `LEDGER_BOOTSTRAP_TOKEN_PATH` | Arquivo com esse token, no lugar da variável acima (nunca as duas) | — |
+
+### Primeiro administrador
+
+O serviço nasce sem nenhuma credencial. O primeiro administrador sai de um token de bootstrap de uso
+único, que o operador define em `LEDGER_BOOTSTRAP_TOKEN` ou num arquivo apontado por
+`LEDGER_BOOTSTRAP_TOKEN_PATH` (não confundir com o login de bootstrap do Flyway, acima):
+
+```bash
+curl -X POST http://localhost:8080/v1/admin/bootstrap -H "Authorization: Bearer $LEDGER_BOOTSTRAP_TOKEN"
+```
+
+A resposta traz a API key do administrador (`plk_…`), **uma única vez**. Depois disso o token não funciona
+mais e pode ser removido da configuração. Com a chave do administrador, cada aplicação cliente é cadastrada
+em `POST /v1/admin/clients` (`{"name": "..."}`), e a resposta traz a API key dela, também uma única vez:
+o banco guarda só o SHA-256 da chave.
 
 As sete regras da ADR-0005 ficam em `src/test/java/.../architecture/`. Cada regra tem um fixture que a
 viola de propósito, e o teste exige que ela reprove: uma regra que não pega nada não passa.
