@@ -31,10 +31,15 @@ public record Money(long amountMinor, Currency currency) {
      * refused the same way as valid but unsupported ones.
      */
     public static Money fromClientInput(long amountMinor, String currencyCode) {
+        return new Money(amountMinor, currencyFromClientInput(currencyCode));
+    }
+
+    /** The currency a client asked for, under the same rule as {@link #fromClientInput(long, String)}. */
+    public static Currency currencyFromClientInput(String currencyCode) {
         if (!BRL.getCurrencyCode().equals(currencyCode)) {
             throw new UnsupportedCurrencyException();
         }
-        return brl(amountMinor);
+        return BRL;
     }
 
     public Money plus(Money other) {

@@ -9,4 +9,9 @@ public record AccountId(UUID value) {
     public AccountId {
         Objects.requireNonNull(value, "value");
     }
+
+    /** A version 4 UUID, drawn from a cryptographically strong generator. */
+    public static AccountId random() {
+        return new AccountId(UUID.randomUUID());
+    }
 }

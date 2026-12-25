@@ -10,6 +10,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -20,6 +21,20 @@ class LedgerTablesIT extends IntegrationTest {
 
     private static final UUID ALICE = UUID.randomUUID();
     private static final UUID BOB = UUID.randomUUID();
+
+    // Postings must point at existing accounts (V3__create_accounts.sql). Not @BeforeAll: the
+    // application context, and with it the migrations, starts only after that.
+    @BeforeEach
+    void createAccounts() throws SQLException {
+        try (Connection app = appConnection(); PreparedStatement insert = app.prepareStatement(
+                "INSERT INTO account (id, type, currency, holder_name, document) VALUES (?, 'CUSTOMER', 'BRL', 'Test', '52998224725') "
+                        + "ON CONFLICT (id) DO NOTHING")) {
+            for (UUID account : new UUID[] {ALICE, BOB}) {
+                insert.setObject(1, account);
+                insert.executeUpdate();
+            }
+        }
+    }
 
     @Test
     void aBalancedTransactionCommits() throws SQLException {
