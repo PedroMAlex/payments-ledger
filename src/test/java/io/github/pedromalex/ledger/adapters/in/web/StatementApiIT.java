@@ -241,10 +241,16 @@ class StatementApiIT extends IntegrationTest {
         assertThat(deposited.statusCode()).isEqualTo(200);
     }
 
+    // A new Idempotency-Key per call: each call is a new transfer, not a retry (ADR-0004).
     private String transfer(String key, String from, String to, long amount) throws Exception {
-        HttpResponse<String> made = post("/v1/transfers", key, """
-                {"sourceAccountId": "%s", "destinationAccountId": "%s", "amount": %d, "currency": "BRL"}
-                """.formatted(from, to, amount));
+        HttpResponse<String> made = http.send(HttpRequest.newBuilder(uri("/v1/transfers"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + key)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"sourceAccountId": "%s", "destinationAccountId": "%s", "amount": %d, "currency": "BRL"}
+                        """.formatted(from, to, amount)))
+                .build(), HttpResponse.BodyHandlers.ofString());
         assertThat(made.statusCode()).as(made.body()).isEqualTo(201);
         return json.readTree(made.body()).get("id").asString();
     }

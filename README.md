@@ -183,6 +183,7 @@ liquida na hora:
 
 ```bash
 curl -X POST http://localhost:8080/v1/transfers -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
   -d '{"sourceAccountId": "<sua conta>", "destinationAccountId": "<conta de destino>", "amount": 300, "currency": "BRL"}'
 ```
 
@@ -190,7 +191,23 @@ A resposta (`201`) traz o id da transferência, que é o id da transação cont�
 a devolve só para o dono da conta de origem. As duas contas são travadas em ordem crescente de id antes da
 checagem de saldo disponível (ADR-0003). Saldo insuficiente, origem igual ao destino e destino inexistente
 recebem `422`, sem nenhum lançamento. Conta de origem de outro cliente recebe o mesmo `404` de uma conta
-inexistente (T4). A `Idempotency-Key` chega com o issue #18; até lá, repetir a requisição transfere de novo.
+inexistente (T4).
+
+### Idempotency-Key
+
+Toda rota que move dinheiro exige o header `Idempotency-Key`, de 1 a 64 caracteres, escolhido pelo
+cliente (ADR-0004, T2). Sem ele, ou com mais de 64 caracteres, a resposta é `400`.
+
+- Repetir a requisição com a mesma chave e os mesmos bytes no corpo devolve a resposta gravada, com o
+  mesmo status e o mesmo `Location`, sem mover dinheiro de novo. Requisições simultâneas com a mesma chave
+  esperam a primeira terminar e debitam uma vez só.
+- A mesma chave com outro corpo recebe `422`. O corpo é comparado byte a byte: um retry deve reenviar
+  exatamente o mesmo JSON.
+- Uma requisição que falha (por exemplo, saldo insuficiente) não grava a chave, e o cliente pode repeti-la.
+- Se a primeira requisição com a chave não terminar em 5 segundos, a duplicata recebe `409` e pode tentar de novo.
+- A chave é de cada cliente: dois clientes podem usar o mesmo valor. Chaves com mais de 24 horas são
+  removidas por um job que roda de hora em hora (propriedade `ledger.idempotency.purge-interval`, padrão
+  `PT1H`); entre duas execuções, uma chave pode durar um pouco mais que 24 horas.
 
 ### Extrato da conta
 
