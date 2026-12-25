@@ -15,11 +15,22 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Plain JDBC over {@code account} and {@code account_balance} (V3__create_accounts.sql). */
 @Repository
 class JdbcAccountRepository implements AccountRepository {
+
+    private static final String BALANCE = """
+            SELECT b.ledger_balance, b.held_amount, a.currency
+            FROM account_balance b
+            JOIN account a ON a.id = b.account_id
+            WHERE b.account_id = :id
+            """;
+
+    // Only the balance row is locked: OF b keeps the joined account row free.
+    private static final String BALANCE_FOR_UPDATE = BALANCE + "FOR UPDATE OF b";
 
     private final JdbcClient jdbc;
 
@@ -60,13 +71,42 @@ class JdbcAccountRepository implements AccountRepository {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Account> findInternal(String name) {
+        return jdbc.sql("SELECT id FROM account WHERE type = 'INTERNAL' AND holder_name = :name")
+                .param("name", name)
+                .query(UUID.class)
+                .optional()
+                .flatMap(id -> findById(new AccountId(id)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public AccountBalance materializedBalance(AccountId id) {
-        return jdbc.sql("""
-                        SELECT b.ledger_balance, b.held_amount, a.currency
-                        FROM account_balance b
-                        JOIN account a ON a.id = b.account_id
-                        WHERE b.account_id = :id
-                        """)
+        return balance(id, BALANCE);
+    }
+
+    // MANDATORY: a lock taken outside a transaction would be released at once, and the balance read here
+    // would be stale by the time it is written back.
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AccountBalance lockBalance(AccountId id) {
+        return balance(id, BALANCE_FOR_UPDATE);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void updateLedgerBalance(AccountId id, Money ledgerBalance) {
+        int updated = jdbc.sql("UPDATE account_balance SET ledger_balance = :balance WHERE account_id = :id")
+                .param("balance", ledgerBalance.amountMinor())
+                .param("id", id.value())
+                .update();
+        if (updated != 1) {
+            throw new IllegalStateException("Account has no materialized balance");
+        }
+    }
+
+    private AccountBalance balance(AccountId id, String query) {
+        return jdbc.sql(query)
                 .param("id", id.value())
                 .query((row, rowNumber) -> {
                     Currency currency = Currency.getInstance(row.getString("currency"));

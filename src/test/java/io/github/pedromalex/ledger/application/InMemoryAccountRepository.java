@@ -31,6 +31,24 @@ class InMemoryAccountRepository implements AccountRepository {
     }
 
     @Override
+    public Optional<Account> findInternal(String name) {
+        return accounts.values().stream()
+                .filter(account -> account.type() == AccountType.INTERNAL && account.holderName().equals(name))
+                .findFirst();
+    }
+
+    @Override
+    public AccountBalance lockBalance(AccountId id) {
+        return materializedBalance(id);
+    }
+
+    @Override
+    public void updateLedgerBalance(AccountId id, Money ledgerBalance) {
+        AccountBalance current = materializedBalance(id);
+        materialized.put(id, new AccountBalance(ledgerBalance, current.heldAmount()));
+    }
+
+    @Override
     public AccountBalance materializedBalance(AccountId id) {
         AccountBalance balance = materialized.get(id);
         if (balance == null) {

@@ -19,7 +19,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * application connects as {@code ledger_app}, whose password is generated here at runtime so that
  * no credential is ever committed.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// The simulated rail's route is on here, as in a demonstration; SimulatorDisabledIT proves the default.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "ledger.rail.simulator.enabled=true")
 public abstract class IntegrationTest {
 
     protected static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");

@@ -13,6 +13,9 @@ public interface AccountRepository {
 
     Optional<Account> findById(AccountId id);
 
+    /** The internal account with this name, such as {@code settlement} (GLOSSARY.md). */
+    Optional<Account> findInternal(String name);
+
     /**
      * The materialized balance of a customer account, read without a lock: good for showing, never for
      * deciding whether money may leave (ADR-0003).
@@ -20,4 +23,15 @@ public interface AccountRepository {
      * @throws IllegalStateException if the account has no materialized balance, as internal accounts do
      */
     AccountBalance materializedBalance(AccountId id);
+
+    /**
+     * Locks the materialized balance of a customer account until the surrounding transaction ends, and
+     * returns it (ADR-0003). Several accounts are always locked in ascending id order.
+     *
+     * @throws IllegalStateException if the account has no materialized balance, as internal accounts do
+     */
+    AccountBalance lockBalance(AccountId id);
+
+    /** Sets the ledger balance of a customer account whose balance this transaction locked. */
+    void updateLedgerBalance(AccountId id, Money ledgerBalance);
 }
