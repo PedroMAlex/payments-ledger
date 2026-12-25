@@ -105,6 +105,33 @@ docker compose up -d
 ./mvnw verify
 ```
 
+`./mvnw test` roda só os testes unitários. `./mvnw verify` roda também os de integração (`*IT`), que
+sobem um PostgreSQL próprio via Testcontainers com o esquema aplicado pelo Flyway; eles precisam do Docker,
+mas não do `docker compose`.
+
+### Banco e roles
+
+O banco tem duas roles, criadas pela primeira migração (`V1__create_database_roles.sql`):
+
+- `ledger_migration`: dona do schema `ledger` e de tudo que as migrações criam nele. Ninguém entra com ela;
+  o Flyway entra com um login de bootstrap e assume essa role antes de cada migração, a partir da V2.
+  A tabela de histórico do Flyway é a exceção: ela nasce antes da V1 e fica com o login de bootstrap.
+- `ledger_app`: o login da aplicação. Lê e insere, mas não cria nem altera tabelas. `UPDATE` e `DELETE`
+  são concedidos tabela a tabela, e nunca nas tabelas do ledger (ADR-0001, T7).
+
+Para subir a aplicação contra o banco do `docker compose`:
+
+```bash
+LEDGER_DB_MIGRATION_PASSWORD=ledger-dev-only LEDGER_DB_APP_PASSWORD=<escolha uma> ./mvnw spring-boot:run
+```
+
+| Variável | Para quê | Padrão |
+|---|---|---|
+| `LEDGER_DB_URL` | URL JDBC do banco | `jdbc:postgresql://localhost:5432/ledger` |
+| `LEDGER_DB_MIGRATION_USER` | Login de bootstrap usado pelo Flyway | `ledger` |
+| `LEDGER_DB_MIGRATION_PASSWORD` | Senha desse login | — |
+| `LEDGER_DB_APP_PASSWORD` | Senha da role `ledger_app`, definida na V1 | — |
+
 As sete regras da ADR-0005 ficam em `src/test/java/.../architecture/`. Cada regra tem um fixture que a
 viola de propósito, e o teste exige que ela reprove: uma regra que não pega nada não passa.
 
