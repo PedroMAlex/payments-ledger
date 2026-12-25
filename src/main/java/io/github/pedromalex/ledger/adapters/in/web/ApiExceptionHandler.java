@@ -3,12 +3,19 @@ package io.github.pedromalex.ledger.adapters.in.web;
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
 import io.github.pedromalex.ledger.domain.AdminKeyNotRevocableException;
 import io.github.pedromalex.ledger.domain.AdminRoleRequiredException;
+import io.github.pedromalex.ledger.domain.AmountAboveLimitException;
 import io.github.pedromalex.ledger.domain.BootstrapRefusedException;
 import io.github.pedromalex.ledger.domain.ClientNotFoundException;
 import io.github.pedromalex.ledger.domain.ClientRoleRequiredException;
+import io.github.pedromalex.ledger.domain.CurrencyMismatchException;
+import io.github.pedromalex.ledger.domain.DestinationAccountNotFoundException;
+import io.github.pedromalex.ledger.domain.InsufficientFundsException;
 import io.github.pedromalex.ledger.domain.InvalidClientNameException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
+import io.github.pedromalex.ledger.domain.NonPositiveAmountException;
+import io.github.pedromalex.ledger.domain.SameAccountTransferException;
+import io.github.pedromalex.ledger.domain.TransferNotFoundException;
 import io.github.pedromalex.ledger.domain.UnauthenticatedException;
 import io.github.pedromalex.ledger.domain.UnsupportedCurrencyException;
 import org.springframework.http.HttpHeaders;
@@ -29,6 +36,11 @@ class ApiExceptionHandler {
     // the id asked for (threat T4).
     @ExceptionHandler(AccountNotFoundException.class)
     ProblemDetail notFound(AccountNotFoundException exception) {
+        return problem(HttpStatus.NOT_FOUND, exception);
+    }
+
+    @ExceptionHandler(TransferNotFoundException.class)
+    ProblemDetail transferNotFound(TransferNotFoundException exception) {
         return problem(HttpStatus.NOT_FOUND, exception);
     }
 
@@ -55,13 +67,16 @@ class ApiExceptionHandler {
         return problem(HttpStatus.CONFLICT, exception);
     }
 
-    @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class})
+    @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class,
+            MissingAmountException.class})
     ProblemDetail badRequest(RuntimeException exception) {
         return problem(HttpStatus.BAD_REQUEST, exception);
     }
 
-    @ExceptionHandler(UnsupportedCurrencyException.class)
-    ProblemDetail unprocessable(UnsupportedCurrencyException exception) {
+    @ExceptionHandler({UnsupportedCurrencyException.class, NonPositiveAmountException.class,
+            AmountAboveLimitException.class, CurrencyMismatchException.class, SameAccountTransferException.class,
+            DestinationAccountNotFoundException.class, InsufficientFundsException.class})
+    ProblemDetail unprocessable(RuntimeException exception) {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, exception);
     }
 

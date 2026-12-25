@@ -6,7 +6,9 @@ import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountRepository;
 import io.github.pedromalex.ledger.domain.AccountType;
 import io.github.pedromalex.ledger.domain.Money;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -15,6 +17,7 @@ class InMemoryAccountRepository implements AccountRepository {
 
     private final Map<AccountId, Account> accounts = new HashMap<>();
     private final Map<AccountId, AccountBalance> materialized = new HashMap<>();
+    private final List<AccountId> locked = new ArrayList<>();
 
     @Override
     public void create(Account account) {
@@ -39,6 +42,7 @@ class InMemoryAccountRepository implements AccountRepository {
 
     @Override
     public AccountBalance lockBalance(AccountId id) {
+        locked.add(id);
         return materializedBalance(id);
     }
 
@@ -55,6 +59,11 @@ class InMemoryAccountRepository implements AccountRepository {
             throw new IllegalStateException("No materialized balance");
         }
         return balance;
+    }
+
+    /** Every account whose balance was locked, in the order the locks were taken. */
+    List<AccountId> lockOrder() {
+        return List.copyOf(locked);
     }
 
     int size() {

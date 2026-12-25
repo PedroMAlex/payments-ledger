@@ -8,7 +8,6 @@ import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
 import io.github.pedromalex.ledger.domain.Client;
 import java.net.URI;
-import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,10 +48,6 @@ class AccountController {
     }
 
     private static AccountId parse(String id) {
-        try {
-            return new AccountId(UUID.fromString(id));
-        } catch (IllegalArgumentException malformed) {
-            throw new AccountNotFoundException();
-        }
+        return PathIds.parse(id).map(AccountId::new).orElseThrow(AccountNotFoundException::new);
     }
 }

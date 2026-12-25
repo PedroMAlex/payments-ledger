@@ -5,6 +5,8 @@ import io.github.pedromalex.ledger.application.BootstrapAdmin;
 import io.github.pedromalex.ledger.application.CreditDeposit;
 import io.github.pedromalex.ledger.application.GetAccountBalance;
 import io.github.pedromalex.ledger.application.GetClient;
+import io.github.pedromalex.ledger.application.GetInternalTransfer;
+import io.github.pedromalex.ledger.application.MakeInternalTransfer;
 import io.github.pedromalex.ledger.application.OpenAccount;
 import io.github.pedromalex.ledger.application.ReceiveDeposit;
 import io.github.pedromalex.ledger.application.RegisterClient;
@@ -63,6 +65,19 @@ class UseCaseConfiguration {
         CreditDeposit credit = TransactionalUseCase.wrap(
                 new CreditDeposit(accounts, ledger, deposits, OperationLimit.DEFAULT), transactions);
         return new ReceiveDeposit(rail, credit);
+    }
+
+    // The locks, the balance check and the postings share one transaction (ADR-0003 item 3).
+    @Bean
+    MakeInternalTransfer makeInternalTransfer(AccountRepository accounts, LedgerTransactionRepository ledger,
+                                              TransactionManager transactions) {
+        return TransactionalUseCase.wrap(new MakeInternalTransfer(accounts, ledger, OperationLimit.DEFAULT),
+                transactions);
+    }
+
+    @Bean
+    GetInternalTransfer getInternalTransfer(AccountRepository accounts, LedgerTransactionRepository ledger) {
+        return new GetInternalTransfer(accounts, ledger);
     }
 
     @Bean
