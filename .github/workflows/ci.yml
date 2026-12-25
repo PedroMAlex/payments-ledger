@@ -27,5 +27,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Build and run all tests
+      # verify runs the unit tests and then the integration tests (*IT), which start PostgreSQL
+      # through Testcontainers on the runner's Docker.
+      - name: Build and run unit and integration tests
         run: ./mvnw -B verify
