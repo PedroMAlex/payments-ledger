@@ -1,5 +1,6 @@
 package io.github.pedromalex.ledger.domain;
 
+import java.util.Currency;
 import java.util.Optional;
 
 /**
@@ -16,4 +17,12 @@ public interface LedgerTransactionRepository {
     void append(LedgerTransaction transaction);
 
     Optional<LedgerTransaction> findById(LedgerTransactionId id);
+
+    /**
+     * Credits minus debits over every posting of the account, in the given currency. It is the true
+     * balance of any account, and the only one internal accounts have (ADR-0001 item 5).
+     *
+     * @throws MoneyOverflowException if the sum does not fit in a {@code long}
+     */
+    Money postedBalance(AccountId account, Currency currency);
 }

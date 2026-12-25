@@ -6,9 +6,11 @@ import io.github.pedromalex.ledger.domain.LedgerTransaction;
 import io.github.pedromalex.ledger.domain.LedgerTransactionId;
 import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
 import io.github.pedromalex.ledger.domain.Money;
+import io.github.pedromalex.ledger.domain.MoneyOverflowException;
 import io.github.pedromalex.ledger.domain.Posting;
 import io.github.pedromalex.ledger.domain.TransactionAlreadyReversedException;
 import io.github.pedromalex.ledger.domain.TransactionType;
+import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
@@ -104,5 +106,25 @@ class JdbcLedgerTransactionRepository implements LedgerTransactionRepository {
                         Direction.valueOf(row.getString("direction")),
                         Money.of(row.getLong("amount"), Currency.getInstance(row.getString("currency")))))
                 .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Money postedBalance(AccountId account, Currency currency) {
+        // NUMERIC in the database cannot overflow; the conversion below refuses what a long cannot hold.
+        BigDecimal balance = jdbc.sql("""
+                        SELECT coalesce(sum(CASE direction WHEN 'CREDIT' THEN amount ELSE -amount END), 0)::numeric
+                        FROM ledger_posting
+                        WHERE account_id = :accountId AND currency = :currency
+                        """)
+                .param("accountId", account.value())
+                .param("currency", currency.getCurrencyCode())
+                .query(BigDecimal.class)
+                .single();
+        try {
+            return Money.of(balance.longValueExact(), currency);
+        } catch (ArithmeticException overflow) {
+            throw new MoneyOverflowException();
+        }
     }
 }
