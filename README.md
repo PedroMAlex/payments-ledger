@@ -176,6 +176,22 @@ curl -X POST http://localhost:8080/simulator/deposits -H "Content-Type: applicat
 O mesmo `endToEndId` enviado de novo credita uma vez só e devolve a mesma resposta. O mesmo `endToEndId`
 com outros dados recebe `409`.
 
+### Transferência interna
+
+Um cliente move dinheiro de uma conta sua para qualquer conta de cliente do sistema, e a transferência
+liquida na hora:
+
+```bash
+curl -X POST http://localhost:8080/v1/transfers -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"sourceAccountId": "<sua conta>", "destinationAccountId": "<conta de destino>", "amount": 300, "currency": "BRL"}'
+```
+
+A resposta (`201`) traz o id da transferência, que é o id da transação contábil, e `GET /v1/transfers/{id}`
+a devolve só para o dono da conta de origem. As duas contas são travadas em ordem crescente de id antes da
+checagem de saldo disponível (ADR-0003). Saldo insuficiente, origem igual ao destino e destino inexistente
+recebem `422`, sem nenhum lançamento. Conta de origem de outro cliente recebe o mesmo `404` de uma conta
+inexistente (T4). A `Idempotency-Key` chega com o issue #18; até lá, repetir a requisição transfere de novo.
+
 Um banco de desenvolvimento com contas abertas antes da autenticação não passa na migração V5, que exige
 um dono para toda conta de cliente: recrie-o.
 
