@@ -91,6 +91,53 @@ class LedgerTransactionTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void aTransactionCannotReverseItself() {
+        LedgerTransaction original = record(List.of(
+                new Posting(ALICE, DEBIT, Money.brl(1050)), new Posting(BOB, CREDIT, Money.brl(1050))));
+
+        assertThatThrownBy(() -> LedgerTransaction.reversalOf(original.id(), original, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // The column holds 200 characters; a longer reference must fail here, not as a SQL error.
+    @Test
+    void refusesABlankOrOverlongReference() {
+        List<Posting> postings = List.of(
+                new Posting(ALICE, DEBIT, Money.brl(1050)), new Posting(BOB, CREDIT, Money.brl(1050)));
+
+        assertThatThrownBy(() -> LedgerTransaction.record(
+                LedgerTransactionId.random(), TransactionType.INTERNAL_TRANSFER, " ", postings))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LedgerTransaction.record(
+                LedgerTransactionId.random(), TransactionType.INTERNAL_TRANSFER, "r".repeat(201), postings))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // restore rebuilds rows read from the database; a tampered row must not enter the domain.
+    @Test
+    void refusesToRestoreATransactionThatDoesNotBalance() {
+        List<Posting> unbalanced = List.of(
+                new Posting(ALICE, DEBIT, Money.brl(1050)), new Posting(BOB, CREDIT, Money.brl(1)));
+
+        assertThatThrownBy(() -> LedgerTransaction.restore(
+                LedgerTransactionId.random(), TransactionType.INTERNAL_TRANSFER, null, null, unbalanced))
+                .isInstanceOf(UnbalancedTransactionException.class);
+    }
+
+    @Test
+    void refusesToRestoreAReversalWithoutTheTransactionItCancelsOrAnythingElseWithOne() {
+        List<Posting> postings = List.of(
+                new Posting(ALICE, DEBIT, Money.brl(1050)), new Posting(BOB, CREDIT, Money.brl(1050)));
+
+        assertThatThrownBy(() -> LedgerTransaction.restore(
+                LedgerTransactionId.random(), TransactionType.REVERSAL, null, null, postings))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LedgerTransaction.restore(
+                LedgerTransactionId.random(), TransactionType.DEPOSIT, null, LedgerTransactionId.random(), postings))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static LedgerTransaction record(List<Posting> postings) {
         return LedgerTransaction.record(LedgerTransactionId.random(), TransactionType.INTERNAL_TRANSFER, null, postings);
     }

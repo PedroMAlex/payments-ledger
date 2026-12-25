@@ -6,5 +6,9 @@ package io.github.pedromalex.ledger.domain;
  */
 public enum Direction {
     DEBIT,
-    CREDIT
+    CREDIT;
+
+    public Direction opposite() {
+        return this == DEBIT ? CREDIT : DEBIT;
+    }
 }

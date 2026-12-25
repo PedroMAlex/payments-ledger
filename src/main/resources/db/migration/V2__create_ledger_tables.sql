@@ -10,9 +10,14 @@ CREATE TABLE ledger_transaction (
     sequence                BIGINT GENERATED ALWAYS AS IDENTITY NOT NULL UNIQUE,
     type                    VARCHAR(40) NOT NULL CHECK (type ~ '^[A-Z_]+$'),
     reference               VARCHAR(200),
-    -- A transaction is reversed at most once, and only a reversal points at another transaction.
-    reverses_transaction_id UUID UNIQUE REFERENCES ledger_transaction (id),
+    -- Declared up front and checked at commit: a balanced pair of postings appended later to an old
+    -- transaction would keep the sum at zero, so only the count catches it.
+    posting_count           SMALLINT NOT NULL CHECK (posting_count >= 2),
+    -- Only a reversal points at another transaction (see the CHECK below).
+    reverses_transaction_id UUID REFERENCES ledger_transaction (id),
     created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A transaction is reversed at most once. The adapter matches this name to report it.
+    CONSTRAINT ledger_transaction_reversed_once UNIQUE (reverses_transaction_id),
     CONSTRAINT ledger_transaction_reversal_points_back
         CHECK ((type = 'REVERSAL') = (reverses_transaction_id IS NOT NULL)),
     CONSTRAINT ledger_transaction_not_self_reversed
@@ -36,18 +41,25 @@ CREATE INDEX ledger_posting_account_idx ON ledger_posting (account_id);
 -- The creation time enters the seal (ADR-0006), so the application may not choose it: it can insert
 -- every column except created_at, which always takes the database clock.
 REVOKE INSERT ON ledger_transaction FROM ledger_app;
-GRANT INSERT (id, type, reference, reverses_transaction_id) ON ledger_transaction TO ledger_app;
+GRANT INSERT (id, type, reference, posting_count, reverses_transaction_id) ON ledger_transaction TO ledger_app;
+
+-- Posting ids come only from the identity column: without this, OVERRIDING SYSTEM VALUE would let
+-- the application pick them, and they give postings their order.
+REVOKE INSERT ON ledger_posting FROM ledger_app;
+GRANT INSERT (transaction_id, account_id, direction, amount, currency) ON ledger_posting TO ledger_app;
 
 -- The database repeats the domain's zero-sum rule for any caller that skips the domain
 -- (ADR-0001, item 3). The check is deferred to commit, because the transaction row and its postings
 -- arrive in separate statements. It fires for the transaction row too, so a transaction with no
--- postings at all is refused.
+-- postings at all is refused, and for every posting, so one appended to an old transaction later
+-- breaks the declared count.
 CREATE FUNCTION ledger_assert_transaction_balanced() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = ${flyway:defaultSchema}, pg_temp
 AS $$
 DECLARE
     checked_id     UUID;
+    declared_count SMALLINT;
     posting_count  BIGINT;
     currency_count BIGINT;
     debit_total    NUMERIC;
@@ -59,6 +71,8 @@ BEGIN
         checked_id := NEW.transaction_id;
     END IF;
 
+    SELECT t.posting_count INTO declared_count FROM ledger_transaction t WHERE t.id = checked_id;
+
     -- NUMERIC sums cannot overflow, unlike BIGINT.
     SELECT count(*),
            count(DISTINCT currency),
@@ -68,7 +82,7 @@ BEGIN
       FROM ledger_posting
      WHERE transaction_id = checked_id;
 
-    IF posting_count < 2 OR currency_count <> 1 OR debit_total <> credit_total THEN
+    IF posting_count <> declared_count OR currency_count <> 1 OR debit_total <> credit_total THEN
         RAISE EXCEPTION 'ledger transaction % does not balance', checked_id
             USING ERRCODE = 'check_violation';
     END IF;

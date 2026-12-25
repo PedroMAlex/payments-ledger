@@ -64,7 +64,7 @@ class LedgerTablesIT extends IntegrationTest {
     void aTransactionMixingCurrenciesIsRefusedAtCommit() throws SQLException {
         UUID tx = UUID.randomUUID();
         try (Connection app = appTransaction()) {
-            insertTransaction(app, tx, "INTERNAL_TRANSFER", null);
+            insertTransaction(app, tx, "INTERNAL_TRANSFER", null, 4);
             insertPosting(app, tx, ALICE, "DEBIT", 500, "BRL");
             insertPosting(app, tx, BOB, "CREDIT", 500, "BRL");
             insertPosting(app, tx, ALICE, "DEBIT", 500, "USD");
@@ -98,6 +98,31 @@ class LedgerTablesIT extends IntegrationTest {
         assertThat(postingCount(tx)).isEqualTo(2);
     }
 
+    // A balanced pair added later keeps the sum at zero, but it would still move money under a past fact.
+    @Test
+    void postingsCannotBeAddedToATransactionAlreadyCommitted() throws SQLException {
+        UUID tx = committedTransfer();
+        try (Connection app = appTransaction()) {
+            insertPosting(app, tx, ALICE, "DEBIT", 1000, "BRL");
+            insertPosting(app, tx, BOB, "CREDIT", 1000, "BRL");
+
+            assertRefused(app::commit, CHECK_VIOLATION);
+        }
+
+        assertThat(postingCount(tx)).isEqualTo(2);
+    }
+
+    @Test
+    void theApplicationCannotChoosePostingIds() throws SQLException {
+        UUID tx = UUID.randomUUID();
+        try (Connection app = appTransaction()) {
+            insertTransaction(app, tx, "INTERNAL_TRANSFER", null);
+
+            assertRefused(app, "INSERT INTO ledger_posting (id, transaction_id, account_id, direction, amount, currency) "
+                    + "OVERRIDING SYSTEM VALUE VALUES (1, '" + tx + "', '" + ALICE + "', 'DEBIT', 1, 'BRL')", INSUFFICIENT_PRIVILEGE);
+        }
+    }
+
     // The sealing job reads transactions in this order (ADR-0006), so the caller must not choose it.
     @Test
     void theSequenceGrowsWithEveryTransactionAndCannotBeChosen() throws SQLException {
@@ -106,8 +131,8 @@ class LedgerTablesIT extends IntegrationTest {
 
         assertThat(second).isGreaterThan(first);
         try (Connection app = appConnection()) {
-            assertRefused(app, "INSERT INTO ledger_transaction (id, sequence, type) VALUES ('"
-                    + UUID.randomUUID() + "', 1, 'DEPOSIT')", GENERATED_ALWAYS);
+            assertRefused(app, "INSERT INTO ledger_transaction (id, sequence, type, posting_count) VALUES ('"
+                    + UUID.randomUUID() + "', 1, 'DEPOSIT', 2)", GENERATED_ALWAYS);
         }
     }
 
@@ -168,8 +193,8 @@ class LedgerTablesIT extends IntegrationTest {
     private static void insertTransactionAndMirroredPostings(Connection app, UUID reversal, UUID original) throws SQLException {
         try (var statement = app.createStatement()) {
             statement.execute("""
-                    WITH t AS (INSERT INTO ledger_transaction (id, type, reverses_transaction_id)
-                               VALUES ('%1$s', 'REVERSAL', '%2$s'))
+                    WITH t AS (INSERT INTO ledger_transaction (id, type, reverses_transaction_id, posting_count)
+                               VALUES ('%1$s', 'REVERSAL', '%2$s', 2))
                     INSERT INTO ledger_posting (transaction_id, account_id, direction, amount, currency)
                     VALUES ('%1$s', '%3$s', 'CREDIT', 1050, 'BRL'), ('%1$s', '%4$s', 'DEBIT', 1050, 'BRL')
                     """.formatted(reversal, original, ALICE, BOB));
@@ -187,11 +212,17 @@ class LedgerTablesIT extends IntegrationTest {
     }
 
     private static void insertTransaction(Connection app, UUID id, String type, UUID reverses) throws SQLException {
+        insertTransaction(app, id, type, reverses, 2);
+    }
+
+    private static void insertTransaction(Connection app, UUID id, String type, UUID reverses, int postingCount)
+            throws SQLException {
         try (PreparedStatement insert = app.prepareStatement(
-                "INSERT INTO ledger_transaction (id, type, reverses_transaction_id) VALUES (?, ?, ?)")) {
+                "INSERT INTO ledger_transaction (id, type, reverses_transaction_id, posting_count) VALUES (?, ?, ?, ?)")) {
             insert.setObject(1, id);
             insert.setString(2, type);
             insert.setObject(3, reverses);
+            insert.setInt(4, postingCount);
             insert.executeUpdate();
         }
     }

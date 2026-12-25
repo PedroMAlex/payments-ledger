@@ -16,6 +16,6 @@ public record Posting(AccountId account, Direction direction, Money amount) {
 
     /** The same amount on the same account, on the other side: what a reversal records. */
     Posting mirrored() {
-        return new Posting(account, direction == Direction.DEBIT ? Direction.CREDIT : Direction.DEBIT, amount);
+        return new Posting(account, direction.opposite(), amount);
     }
 }
