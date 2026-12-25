@@ -6,9 +6,9 @@ import io.github.pedromalex.ledger.application.GetAccountBalance;
 import io.github.pedromalex.ledger.application.GetClient;
 import io.github.pedromalex.ledger.application.OpenAccount;
 import io.github.pedromalex.ledger.application.RegisterClient;
+import io.github.pedromalex.ledger.application.RevokeApiKey;
 import io.github.pedromalex.ledger.domain.AccountRepository;
 import io.github.pedromalex.ledger.domain.ClientRepository;
-import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,8 +23,8 @@ class UseCaseConfiguration {
     }
 
     @Bean
-    GetAccountBalance getAccountBalance(AccountRepository accounts, LedgerTransactionRepository ledger) {
-        return new GetAccountBalance(accounts, ledger);
+    GetAccountBalance getAccountBalance(AccountRepository accounts) {
+        return new GetAccountBalance(accounts);
     }
 
     @Bean
@@ -42,6 +42,11 @@ class UseCaseConfiguration {
     @Bean
     GetClient getClient(ClientRepository clients) {
         return new GetClient(clients);
+    }
+
+    @Bean
+    RevokeApiKey revokeApiKey(ClientRepository clients) {
+        return new RevokeApiKey(clients);
     }
 
     @Bean

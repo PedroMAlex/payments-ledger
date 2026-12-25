@@ -7,8 +7,9 @@ import java.util.Optional;
 /**
  * A place where money is recorded (GLOSSARY.md, "Conta"): it has an owner, a currency and a type.
  *
- * <p>A customer account always carries its holder's document; an internal account ({@code settlement},
- * {@code fees}) belongs to the system, uses its name as holder and has no document.
+ * <p>A customer account always carries its holder's document and belongs to the client that opened it; an
+ * internal account ({@code settlement}, {@code fees}) belongs to the system, uses its name as holder and has
+ * neither document nor owning client.
  */
 public final class Account {
 
@@ -20,8 +21,10 @@ public final class Account {
     private final Currency currency;
     private final String holderName;
     private final TaxId taxId;
+    private final ClientId owner;
 
-    private Account(AccountId id, AccountType type, Currency currency, String holderName, TaxId taxId) {
+    private Account(AccountId id, AccountType type, Currency currency, String holderName, TaxId taxId,
+                    ClientId owner) {
         this.id = Objects.requireNonNull(id, "id");
         this.type = Objects.requireNonNull(type, "type");
         this.currency = Objects.requireNonNull(currency, "currency");
@@ -30,22 +33,31 @@ public final class Account {
             throw new IllegalArgumentException("A customer account has a document and an internal account has none");
         }
         this.taxId = taxId;
+        if ((type == AccountType.CUSTOMER) != (owner != null)) {
+            throw new IllegalArgumentException("A customer account has an owning client and an internal account has none");
+        }
+        this.owner = owner;
     }
 
-    /** Opens a customer account. The holder name is trimmed. */
-    public static Account openCustomer(AccountId id, String holderName, TaxId taxId, Currency currency) {
+    /** Opens a customer account that belongs to {@code owner}. The holder name is trimmed. */
+    public static Account openCustomer(AccountId id, ClientId owner, String holderName, TaxId taxId,
+                                       Currency currency) {
         Objects.requireNonNull(taxId, "taxId");
-        return new Account(id, AccountType.CUSTOMER, currency, holderName == null ? null : holderName.strip(), taxId);
+        Objects.requireNonNull(owner, "owner");
+        return new Account(id, AccountType.CUSTOMER, currency, holderName == null ? null : holderName.strip(), taxId,
+                owner);
     }
 
-    public static Account restoreCustomer(AccountId id, Currency currency, String holderName, TaxId taxId) {
+    public static Account restoreCustomer(AccountId id, ClientId owner, Currency currency, String holderName,
+                                          TaxId taxId) {
         Objects.requireNonNull(taxId, "taxId");
-        return new Account(id, AccountType.CUSTOMER, currency, holderName, taxId);
+        Objects.requireNonNull(owner, "owner");
+        return new Account(id, AccountType.CUSTOMER, currency, holderName, taxId, owner);
     }
 
     /** Internal accounts are created by migration, never by the application. */
     public static Account restoreInternal(AccountId id, Currency currency, String name) {
-        return new Account(id, AccountType.INTERNAL, currency, name, null);
+        return new Account(id, AccountType.INTERNAL, currency, name, null, null);
     }
 
     public AccountId id() {
@@ -69,6 +81,16 @@ public final class Account {
         return Optional.ofNullable(taxId);
     }
 
+    /** Empty for internal accounts, which belong to the system. */
+    public Optional<ClientId> owner() {
+        return Optional.ofNullable(owner);
+    }
+
+    /** Internal accounts belong to no client, so this is false for every client. */
+    public boolean isOwnedBy(ClientId client) {
+        return owner != null && owner.equals(client);
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof Account that
@@ -76,7 +98,8 @@ public final class Account {
                 && type == that.type
                 && currency.equals(that.currency)
                 && holderName.equals(that.holderName)
-                && Objects.equals(taxId, that.taxId);
+                && Objects.equals(taxId, that.taxId)
+                && Objects.equals(owner, that.owner);
     }
 
     @Override

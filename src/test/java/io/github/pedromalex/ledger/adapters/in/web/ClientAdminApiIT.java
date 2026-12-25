@@ -172,6 +172,53 @@ class ClientAdminApiIT extends IntegrationTest {
         assertThat(malformed.body()).isEqualTo(unknown.body());
     }
 
+    @Test
+    void theAdministratorRevokesAClientsKey() throws Exception {
+        HttpResponse<String> registered = registerClient("Fintech Revogada");
+        String location = registered.headers().firstValue("Location").orElseThrow();
+        assertThat(get(location, adminKey()).body()).contains("\"revokedAt\":null");
+
+        HttpResponse<String> revoked = post(location + "/revoke", adminKey(), "");
+        HttpResponse<String> again = post(location + "/revoke", adminKey(), "");
+
+        assertThat(revoked.statusCode()).isEqualTo(204);
+        assertThat(again.statusCode()).isEqualTo(204);
+        assertThat(get(location, adminKey()).body()).containsPattern("\"revokedAt\":\"\\d{4}-");
+        assertThat(post("/v1/admin/clients", apiKeyIn(registered), "{\"name\": \"x\"}").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void aClientCannotRevokeAnotherClientsKey() throws Exception {
+        String clientKey = apiKeyIn(registerClient("Fintech A"));
+        HttpResponse<String> victim = registerClient("Fintech B");
+        String location = victim.headers().firstValue("Location").orElseThrow();
+
+        HttpResponse<String> response = post(location + "/revoke", clientKey, "");
+
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(get(location, adminKey()).body()).contains("\"revokedAt\":null");
+    }
+
+    @Test
+    void revokingAnUnknownClientIsNotFound() throws Exception {
+        HttpResponse<String> unknown = post("/v1/admin/clients/" + UUID.randomUUID() + "/revoke", adminKey(), "");
+        HttpResponse<String> malformed = post("/v1/admin/clients/not-a-uuid/revoke", adminKey(), "");
+
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(malformed.body()).isEqualTo(unknown.body());
+    }
+
+    // The bootstrap token works once, so a revoked administrator key could never be replaced.
+    @Test
+    void theAdministratorKeyCannotBeRevoked() throws Exception {
+        UUID adminId = jdbc.sql("SELECT id FROM client WHERE role = 'ADMIN'").query(UUID.class).single();
+
+        HttpResponse<String> response = post("/v1/admin/clients/" + adminId + "/revoke", adminKey(), "");
+
+        assertThat(response.statusCode()).isEqualTo(409);
+        assertThat(get("/v1/admin/clients/" + adminId, adminKey()).statusCode()).isEqualTo(200);
+    }
+
     private HttpResponse<String> registerClient(String name) throws Exception {
         return post("/v1/admin/clients", adminKey(), "{\"name\": \"%s\"}".formatted(name));
     }

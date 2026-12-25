@@ -5,12 +5,14 @@ import io.github.pedromalex.ledger.domain.AccountBalance;
 import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountRepository;
 import io.github.pedromalex.ledger.domain.AccountType;
+import io.github.pedromalex.ledger.domain.ClientId;
 import io.github.pedromalex.ledger.domain.Money;
 import io.github.pedromalex.ledger.domain.TaxId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Currency;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,14 +31,15 @@ class JdbcAccountRepository implements AccountRepository {
     @Transactional
     public void create(Account account) {
         jdbc.sql("""
-                        INSERT INTO account (id, type, currency, holder_name, document)
-                        VALUES (:id, :type, :currency, :holderName, :document)
+                        INSERT INTO account (id, type, currency, holder_name, document, owner_client_id)
+                        VALUES (:id, :type, :currency, :holderName, :document, :owner)
                         """)
                 .param("id", account.id().value())
                 .param("type", account.type().name())
                 .param("currency", account.currency().getCurrencyCode())
                 .param("holderName", account.holderName())
                 .param("document", account.taxId().map(TaxId::digits).orElse(null))
+                .param("owner", account.owner().map(ClientId::value).orElse(null))
                 .update();
         if (account.type() == AccountType.CUSTOMER) {
             // Every column but the id takes its default: a new account starts at zero, nothing held.
@@ -49,7 +52,7 @@ class JdbcAccountRepository implements AccountRepository {
     @Override
     @Transactional(readOnly = true)
     public Optional<Account> findById(AccountId id) {
-        return jdbc.sql("SELECT type, currency, holder_name, document FROM account WHERE id = :id")
+        return jdbc.sql("SELECT type, currency, holder_name, document, owner_client_id FROM account WHERE id = :id")
                 .param("id", id.value())
                 .query((row, rowNumber) -> toAccount(id, row))
                 .optional();
@@ -81,6 +84,7 @@ class JdbcAccountRepository implements AccountRepository {
         if (AccountType.valueOf(row.getString("type")) == AccountType.INTERNAL) {
             return Account.restoreInternal(id, currency, holderName);
         }
-        return Account.restoreCustomer(id, currency, holderName, TaxId.of(row.getString("document")));
+        ClientId owner = new ClientId(row.getObject("owner_client_id", UUID.class));
+        return Account.restoreCustomer(id, owner, currency, holderName, TaxId.of(row.getString("document")));
     }
 }

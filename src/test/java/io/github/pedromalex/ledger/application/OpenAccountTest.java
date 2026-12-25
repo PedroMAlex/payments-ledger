@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.pedromalex.ledger.domain.Account;
 import io.github.pedromalex.ledger.domain.AccountType;
+import io.github.pedromalex.ledger.domain.Client;
+import io.github.pedromalex.ledger.domain.ClientRoleRequiredException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
 import io.github.pedromalex.ledger.domain.Money;
@@ -21,10 +23,11 @@ class OpenAccountTest {
 
     private final InMemoryAccountRepository accounts = new InMemoryAccountRepository();
     private final OpenAccount openAccount = new OpenAccount(accounts);
+    private final Client caller = TestClients.client("Fintech A");
 
     @Test
     void opensACustomerAccountInBrl() {
-        Account opened = openAccount.open(new OpenAccountCommand("Maria Silva", CPF, "BRL"));
+        Account opened = openAccount.open(caller, new OpenAccountCommand("Maria Silva", CPF, "BRL"));
 
         assertThat(opened.type()).isEqualTo(AccountType.CUSTOMER);
         assertThat(opened.currency()).isEqualTo(Money.BRL);
@@ -34,9 +37,25 @@ class OpenAccountTest {
     }
 
     @Test
+    void theAccountBelongsToTheClientThatOpensIt() {
+        Account opened = openAccount.open(caller, new OpenAccountCommand("Maria Silva", CPF, "BRL"));
+
+        assertThat(opened.isOwnedBy(caller.id())).isTrue();
+        assertThat(opened.isOwnedBy(TestClients.client("Fintech B").id())).isFalse();
+    }
+
+    // PRD #3, story 60: an administrator registers clients and never holds money.
+    @Test
+    void anAdministratorCannotOpenAnAccount() {
+        assertThatThrownBy(() -> openAccount.open(TestClients.admin(), new OpenAccountCommand("Maria Silva", CPF, "BRL")))
+                .isInstanceOf(ClientRoleRequiredException.class);
+        assertThat(accounts.size()).isZero();
+    }
+
+    @Test
     void givesEveryAccountADifferentRandomId() {
-        Account first = openAccount.open(new OpenAccountCommand("Maria Silva", CPF, "BRL"));
-        Account second = openAccount.open(new OpenAccountCommand("Maria Silva", CPF, "BRL"));
+        Account first = openAccount.open(caller, new OpenAccountCommand("Maria Silva", CPF, "BRL"));
+        Account second = openAccount.open(caller, new OpenAccountCommand("Maria Silva", CPF, "BRL"));
 
         assertThat(first.id()).isNotEqualTo(second.id());
         assertThat(first.id().value().version()).isEqualTo(4);
@@ -44,7 +63,7 @@ class OpenAccountTest {
 
     @Test
     void trimsTheHolderName() {
-        Account opened = openAccount.open(new OpenAccountCommand("  Maria Silva ", CPF, "BRL"));
+        Account opened = openAccount.open(caller, new OpenAccountCommand("  Maria Silva ", CPF, "BRL"));
 
         assertThat(opened.holderName()).isEqualTo("Maria Silva");
     }
@@ -53,7 +72,7 @@ class OpenAccountTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   ", "Maria\nSilva"})
     void refusesAMissingOrMalformedHolderName(String holderName) {
-        assertThatThrownBy(() -> openAccount.open(new OpenAccountCommand(holderName, CPF, "BRL")))
+        assertThatThrownBy(() -> openAccount.open(caller, new OpenAccountCommand(holderName, CPF, "BRL")))
                 .isInstanceOf(InvalidHolderNameException.class);
     }
 
@@ -61,13 +80,13 @@ class OpenAccountTest {
     void refusesAHolderNameLongerThanTheColumn() {
         String tooLong = "M".repeat(Account.MAX_HOLDER_NAME_LENGTH + 1);
 
-        assertThatThrownBy(() -> openAccount.open(new OpenAccountCommand(tooLong, CPF, "BRL")))
+        assertThatThrownBy(() -> openAccount.open(caller, new OpenAccountCommand(tooLong, CPF, "BRL")))
                 .isInstanceOf(InvalidHolderNameException.class);
     }
 
     @Test
     void refusesAnInvalidDocument() {
-        assertThatThrownBy(() -> openAccount.open(new OpenAccountCommand("Maria Silva", "52998224724", "BRL")))
+        assertThatThrownBy(() -> openAccount.open(caller, new OpenAccountCommand("Maria Silva", "52998224724", "BRL")))
                 .isInstanceOf(InvalidTaxIdException.class);
     }
 
@@ -75,7 +94,7 @@ class OpenAccountTest {
     @NullAndEmptySource
     @ValueSource(strings = {"USD", "brl"})
     void refusesAnyCurrencyButBrl(String currency) {
-        assertThatThrownBy(() -> openAccount.open(new OpenAccountCommand("Maria Silva", CPF, currency)))
+        assertThatThrownBy(() -> openAccount.open(caller, new OpenAccountCommand("Maria Silva", CPF, currency)))
                 .isInstanceOf(UnsupportedCurrencyException.class);
     }
 }

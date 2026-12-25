@@ -35,6 +35,18 @@ class AuthenticateApiKeyTest {
                 .isInstanceOf(UnauthenticatedException.class);
     }
 
+    // A revoked key fails exactly like one never issued: nobody learns that it once worked.
+    @Test
+    void aRevokedKeyIsRefused() {
+        ApiKey key = ApiKey.generate();
+        Client client = new Client(ClientId.random(), "Fintech A", ClientRole.CLIENT, key.hash());
+        clients.create(client);
+        clients.revoke(client.id());
+
+        assertThatThrownBy(() -> authenticate.authenticate(key.reveal()))
+                .isInstanceOf(UnauthenticatedException.class);
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"plk_short", "not-a-key", "PLK_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})

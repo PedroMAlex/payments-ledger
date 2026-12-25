@@ -3,6 +3,7 @@ package io.github.pedromalex.ledger.adapters.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.pedromalex.ledger.domain.ApiKey;
 import io.github.pedromalex.ledger.support.IntegrationTest;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -21,16 +22,26 @@ class LedgerTablesIT extends IntegrationTest {
 
     private static final UUID ALICE = UUID.randomUUID();
     private static final UUID BOB = UUID.randomUUID();
+    private static final UUID OWNER = UUID.randomUUID();
 
-    // Postings must point at existing accounts (V3__create_accounts.sql). Not @BeforeAll: the
-    // application context, and with it the migrations, starts only after that.
+    // Postings must point at existing accounts (V3__create_accounts.sql), and customer accounts at their
+    // owning client (V5). Not @BeforeAll: the application context, and with it the migrations, starts only
+    // after that.
     @BeforeEach
     void createAccounts() throws SQLException {
-        try (Connection app = appConnection(); PreparedStatement insert = app.prepareStatement(
-                "INSERT INTO account (id, type, currency, holder_name, document) VALUES (?, 'CUSTOMER', 'BRL', 'Test', '52998224725') "
-                        + "ON CONFLICT (id) DO NOTHING")) {
+        try (Connection app = appConnection();
+             PreparedStatement owner = app.prepareStatement(
+                     "INSERT INTO client (id, name, role, api_key_hash) VALUES (?, 'Test', 'CLIENT', ?) "
+                             + "ON CONFLICT (id) DO NOTHING");
+             PreparedStatement insert = app.prepareStatement(
+                     "INSERT INTO account (id, type, currency, holder_name, document, owner_client_id) "
+                             + "VALUES (?, 'CUSTOMER', 'BRL', 'Test', '52998224725', ?) ON CONFLICT (id) DO NOTHING")) {
+            owner.setObject(1, OWNER);
+            owner.setString(2, ApiKey.generate().hash().hex());
+            owner.executeUpdate();
             for (UUID account : new UUID[] {ALICE, BOB}) {
                 insert.setObject(1, account);
+                insert.setObject(2, OWNER);
                 insert.executeUpdate();
             }
         }

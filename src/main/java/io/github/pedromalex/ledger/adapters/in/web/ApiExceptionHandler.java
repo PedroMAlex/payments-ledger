@@ -1,9 +1,11 @@
 package io.github.pedromalex.ledger.adapters.in.web;
 
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
+import io.github.pedromalex.ledger.domain.AdminKeyNotRevocableException;
 import io.github.pedromalex.ledger.domain.AdminRoleRequiredException;
 import io.github.pedromalex.ledger.domain.BootstrapRefusedException;
 import io.github.pedromalex.ledger.domain.ClientNotFoundException;
+import io.github.pedromalex.ledger.domain.ClientRoleRequiredException;
 import io.github.pedromalex.ledger.domain.InvalidClientNameException;
 import io.github.pedromalex.ledger.domain.InvalidHolderNameException;
 import io.github.pedromalex.ledger.domain.InvalidTaxIdException;
@@ -43,9 +45,14 @@ class ApiExceptionHandler {
                 .body(problem(HttpStatus.UNAUTHORIZED, exception));
     }
 
-    @ExceptionHandler(AdminRoleRequiredException.class)
-    ProblemDetail forbidden(AdminRoleRequiredException exception) {
+    @ExceptionHandler({AdminRoleRequiredException.class, ClientRoleRequiredException.class})
+    ProblemDetail forbidden(RuntimeException exception) {
         return problem(HttpStatus.FORBIDDEN, exception);
+    }
+
+    @ExceptionHandler(AdminKeyNotRevocableException.class)
+    ProblemDetail conflict(AdminKeyNotRevocableException exception) {
+        return problem(HttpStatus.CONFLICT, exception);
     }
 
     @ExceptionHandler({InvalidHolderNameException.class, InvalidTaxIdException.class, InvalidClientNameException.class})

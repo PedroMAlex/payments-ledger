@@ -6,6 +6,7 @@ import io.github.pedromalex.ledger.application.OpenAccountCommand;
 import io.github.pedromalex.ledger.domain.Account;
 import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
+import io.github.pedromalex.ledger.domain.Client;
 import java.net.URI;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
@@ -16,8 +17,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// Opening an account moves no money, so it needs no Idempotency-Key (ADR-0004). These routes are not
-// authenticated yet: API keys arrive in week 2, before any release.
+/**
+ * A client application's own accounts. Every route needs the client's API key; the caller comes first in
+ * each method so that a request without a valid key is refused before its body or path is read (threat T4).
+ * Opening an account moves no money, so it needs no Idempotency-Key (ADR-0004).
+ */
 @RestController
 @RequestMapping("/v1/accounts")
 class AccountController {
@@ -31,8 +35,8 @@ class AccountController {
     }
 
     @PostMapping
-    ResponseEntity<OpenedAccountResponse> open(@RequestBody OpenAccountRequest request) {
-        Account account = openAccount.open(
+    ResponseEntity<OpenedAccountResponse> open(Client caller, @RequestBody OpenAccountRequest request) {
+        Account account = openAccount.open(caller,
                 new OpenAccountCommand(request.holderName(), request.document(), request.currency()));
         return ResponseEntity.created(URI.create("/v1/accounts/" + account.id().value()))
                 .body(OpenedAccountResponse.from(account));
@@ -40,8 +44,8 @@ class AccountController {
 
     // The id arrives as text so that a malformed one answers exactly like an unknown one (threat T4).
     @GetMapping("/{id}")
-    AccountBalanceResponse balance(@PathVariable String id) {
-        return AccountBalanceResponse.from(getAccountBalance.of(parse(id)));
+    AccountBalanceResponse balance(Client caller, @PathVariable String id) {
+        return AccountBalanceResponse.from(getAccountBalance.of(caller, parse(id)));
     }
 
     private static AccountId parse(String id) {

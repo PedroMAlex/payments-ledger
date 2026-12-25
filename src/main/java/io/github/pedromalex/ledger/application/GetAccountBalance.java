@@ -1,35 +1,31 @@
 package io.github.pedromalex.ledger.application;
 
 import io.github.pedromalex.ledger.domain.Account;
-import io.github.pedromalex.ledger.domain.AccountBalance;
 import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountNotFoundException;
 import io.github.pedromalex.ledger.domain.AccountRepository;
-import io.github.pedromalex.ledger.domain.AccountType;
-import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
+import io.github.pedromalex.ledger.domain.Client;
 
-/** Reports the ledger balance, the held amount and the available balance of an account (PRD #3, story 3). */
+/**
+ * A client application reads the ledger balance, the held amount and the available balance of one of its
+ * own accounts (PRD #3, story 3; threat T4).
+ */
 public class GetAccountBalance {
 
     private final AccountRepository accounts;
-    private final LedgerTransactionRepository ledger;
 
-    public GetAccountBalance(AccountRepository accounts, LedgerTransactionRepository ledger) {
+    public GetAccountBalance(AccountRepository accounts) {
         this.accounts = accounts;
-        this.ledger = ledger;
     }
 
-    public AccountOverview of(AccountId id) {
-        Account account = accounts.findById(id).orElseThrow(AccountNotFoundException::new);
-        return new AccountOverview(account, balanceOf(account));
-    }
-
-    // Internal accounts have no materialized row, so they never become a single contended line (Q3).
-    // Holds exist only on customer accounts.
-    private AccountBalance balanceOf(Account account) {
-        if (account.type() == AccountType.CUSTOMER) {
-            return accounts.materializedBalance(account.id());
-        }
-        return AccountBalance.withoutHolds(ledger.postedBalance(account.id(), account.currency()));
+    // An account of another client, or an internal one, is reported exactly like an unknown id, so the
+    // answer never tells a client which ids exist (threat T4). Only customer accounts have an owner, and
+    // every customer account has a materialized balance.
+    public AccountOverview of(Client caller, AccountId id) {
+        caller.requireClientRole();
+        Account account = accounts.findById(id)
+                .filter(found -> found.isOwnedBy(caller.id()))
+                .orElseThrow(AccountNotFoundException::new);
+        return new AccountOverview(account, accounts.materializedBalance(account.id()));
     }
 }

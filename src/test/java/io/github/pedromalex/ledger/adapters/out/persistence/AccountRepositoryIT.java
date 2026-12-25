@@ -10,6 +10,11 @@ import io.github.pedromalex.ledger.domain.AccountBalance;
 import io.github.pedromalex.ledger.domain.AccountId;
 import io.github.pedromalex.ledger.domain.AccountRepository;
 import io.github.pedromalex.ledger.domain.AccountType;
+import io.github.pedromalex.ledger.domain.ApiKey;
+import io.github.pedromalex.ledger.domain.Client;
+import io.github.pedromalex.ledger.domain.ClientId;
+import io.github.pedromalex.ledger.domain.ClientRepository;
+import io.github.pedromalex.ledger.domain.ClientRole;
 import io.github.pedromalex.ledger.domain.LedgerTransaction;
 import io.github.pedromalex.ledger.domain.LedgerTransactionId;
 import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
@@ -29,6 +34,12 @@ class AccountRepositoryIT extends IntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
+    private ClientRepository clients;
+
+    // Every customer account belongs to a registered client (threat T4).
+    private ClientId owner;
+
+    @Autowired
     private LedgerTransactionRepository ledger;
 
     @Autowired
@@ -36,7 +47,7 @@ class AccountRepositoryIT extends IntegrationTest {
 
     @Test
     void readsBackACustomerAccountWithAZeroMaterializedBalance() {
-        Account opened = Account.openCustomer(AccountId.random(), "Maria Silva", TaxId.of("52998224725"), Money.BRL);
+        Account opened = Account.openCustomer(AccountId.random(), owner(), "Maria Silva", TaxId.of("52998224725"), Money.BRL);
 
         accounts.create(opened);
 
@@ -62,7 +73,7 @@ class AccountRepositoryIT extends IntegrationTest {
 
     @Test
     void thePostedBalanceIsCreditsMinusDebits() {
-        Account customer = Account.openCustomer(AccountId.random(), "Maria Silva", TaxId.of("11222333000181"), Money.BRL);
+        Account customer = Account.openCustomer(AccountId.random(), owner(), "Maria Silva", TaxId.of("11222333000181"), Money.BRL);
         accounts.create(customer);
         Account fees = internalAccount("fees");
         Money before = ledger.postedBalance(fees.id(), Money.BRL);
@@ -76,7 +87,7 @@ class AccountRepositoryIT extends IntegrationTest {
 
     @Test
     void anAccountWithoutPostingsHasAZeroPostedBalance() {
-        Account customer = Account.openCustomer(AccountId.random(), "Maria Silva", TaxId.of("52998224725"), Money.BRL);
+        Account customer = Account.openCustomer(AccountId.random(), owner(), "Maria Silva", TaxId.of("52998224725"), Money.BRL);
         accounts.create(customer);
 
         assertThat(ledger.postedBalance(customer.id(), Money.BRL)).isEqualTo(Money.brl(0));
@@ -93,5 +104,14 @@ class AccountRepositoryIT extends IntegrationTest {
     private static LedgerTransaction transfer(AccountId from, AccountId to, long cents) {
         return LedgerTransaction.record(LedgerTransactionId.random(), TransactionType.INTERNAL_TRANSFER, null,
                 List.of(new Posting(from, DEBIT, Money.brl(cents)), new Posting(to, CREDIT, Money.brl(cents))));
+    }
+
+    private ClientId owner() {
+        if (owner == null) {
+            Client client = new Client(ClientId.random(), "Fintech", ClientRole.CLIENT, ApiKey.generate().hash());
+            clients.create(client);
+            owner = client.id();
+        }
+        return owner;
     }
 }

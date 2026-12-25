@@ -8,6 +8,8 @@ import io.github.pedromalex.ledger.domain.ClientRepository;
 import io.github.pedromalex.ledger.domain.ClientRole;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -57,16 +59,25 @@ class JdbcClientRepository implements ClientRepository {
     @Override
     @Transactional(readOnly = true)
     public Optional<Client> findById(ClientId id) {
-        return jdbc.sql("SELECT id, name, role, api_key_hash FROM client WHERE id = :id")
+        return jdbc.sql("SELECT id, name, role, api_key_hash, revoked_at FROM client WHERE id = :id")
                 .param("id", id.value())
                 .query((row, rowNumber) -> toClient(row))
                 .optional();
     }
 
+    // The condition keeps the first revocation's moment; the database refuses to move it anyway (V5).
+    @Override
+    @Transactional
+    public void revoke(ClientId id) {
+        jdbc.sql("UPDATE client SET revoked_at = now() WHERE id = :id AND revoked_at IS NULL")
+                .param("id", id.value())
+                .update();
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Optional<Client> findByApiKeyHash(ApiKeyHash hash) {
-        return jdbc.sql("SELECT id, name, role, api_key_hash FROM client WHERE api_key_hash = :hash")
+        return jdbc.sql("SELECT id, name, role, api_key_hash, revoked_at FROM client WHERE api_key_hash = :hash")
                 .param("hash", hash.hex())
                 .query((row, rowNumber) -> toClient(row))
                 .optional();
@@ -74,6 +85,12 @@ class JdbcClientRepository implements ClientRepository {
 
     private static Client toClient(ResultSet row) throws SQLException {
         return new Client(new ClientId(row.getObject("id", UUID.class)), row.getString("name"),
-                ClientRole.valueOf(row.getString("role")), new ApiKeyHash(row.getString("api_key_hash")));
+                ClientRole.valueOf(row.getString("role")), new ApiKeyHash(row.getString("api_key_hash")),
+                revokedAt(row));
+    }
+
+    private static Instant revokedAt(ResultSet row) throws SQLException {
+        OffsetDateTime revokedAt = row.getObject("revoked_at", OffsetDateTime.class);
+        return revokedAt == null ? null : revokedAt.toInstant();
     }
 }

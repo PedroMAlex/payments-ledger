@@ -37,6 +37,24 @@ class ClientTablesIT extends IntegrationTest {
         }
     }
 
+    // Issue #15: the application may revoke a key, and nothing more. Once revoked, a key stays revoked,
+    // even for a caller that skips the domain: clearing revoked_at would bring a dead key back to life.
+    @Test
+    void aRevokedKeyCannotBeRevivedNorItsRevocationRewritten() throws SQLException {
+        try (Connection app = appConnection()) {
+            UUID client = insertClient(app, randomHash(), "CLIENT");
+
+            execute(app, "UPDATE client SET revoked_at = now() WHERE id = '" + client + "'");
+
+            assertRefused(() -> execute(app, "UPDATE client SET revoked_at = NULL WHERE id = '" + client + "'"),
+                    CHECK_VIOLATION);
+            assertRefused(() -> execute(app, "UPDATE client SET revoked_at = now() + interval '1 day' WHERE id = '"
+                    + client + "'"), CHECK_VIOLATION);
+            assertRefused(() -> execute(app, "UPDATE client SET name = 'x' WHERE id = '" + client + "'"),
+                    INSUFFICIENT_PRIVILEGE);
+        }
+    }
+
     @Test
     void theBootstrapCanBeSpentOnlyOnce() throws SQLException {
         try (Connection app = appConnection()) {
