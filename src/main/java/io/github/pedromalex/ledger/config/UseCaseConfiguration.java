@@ -8,15 +8,19 @@ import io.github.pedromalex.ledger.application.GetClient;
 import io.github.pedromalex.ledger.application.GetInternalTransfer;
 import io.github.pedromalex.ledger.application.MakeInternalTransfer;
 import io.github.pedromalex.ledger.application.OpenAccount;
+import io.github.pedromalex.ledger.application.PurgeExpiredIdempotencyKeys;
 import io.github.pedromalex.ledger.application.ReceiveDeposit;
 import io.github.pedromalex.ledger.application.RegisterClient;
 import io.github.pedromalex.ledger.application.RevokeApiKey;
+import io.github.pedromalex.ledger.application.RunIdempotently;
 import io.github.pedromalex.ledger.domain.AccountRepository;
 import io.github.pedromalex.ledger.domain.ClientRepository;
 import io.github.pedromalex.ledger.domain.DepositRepository;
+import io.github.pedromalex.ledger.domain.IdempotencyKeyRepository;
 import io.github.pedromalex.ledger.domain.LedgerTransactionRepository;
 import io.github.pedromalex.ledger.domain.OperationLimit;
 import io.github.pedromalex.ledger.domain.PaymentRail;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -73,6 +77,18 @@ class UseCaseConfiguration {
                                               TransactionManager transactions) {
         return TransactionalUseCase.wrap(new MakeInternalTransfer(accounts, ledger, OperationLimit.DEFAULT),
                 transactions);
+    }
+
+    // The claim, the operation it runs and the recorded answer share one transaction (ADR-0004 item 3): the
+    // operation's own transaction joins this one.
+    @Bean
+    RunIdempotently runIdempotently(IdempotencyKeyRepository keys, TransactionManager transactions) {
+        return TransactionalUseCase.wrap(new RunIdempotently(keys, Clock.systemUTC()), transactions);
+    }
+
+    @Bean
+    PurgeExpiredIdempotencyKeys purgeExpiredIdempotencyKeys(IdempotencyKeyRepository keys) {
+        return new PurgeExpiredIdempotencyKeys(keys, Clock.systemUTC());
     }
 
     @Bean
